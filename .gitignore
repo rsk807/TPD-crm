@@ -1,0 +1,12 @@
+node_modules/
+build/
+dist/
+coverage/
+.DS_Store
+*.log
+logs/
+local_postgres/
+__MACOSX/
+.env*
+!.env.example
+

@@ -1,0 +1,986 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id                    String                 @id @default(uuid())
+  email                 String                 @unique
+  password              String
+  firstName             String?
+  lastName              String?
+  employeeCode          String?                @unique
+  mobile                String?
+  designation           String?
+  avatar                String?
+  timezone              String?                @default("UTC")
+  departmentId          String?
+  reportingManagerId    String?
+  approverId            String?
+  locationId            String?
+  loginAccess           Boolean                @default(true)
+  lastLogin             DateTime?
+  isActive              Boolean                @default(true)
+  status                String                 @default("Active")
+  deletedAt             DateTime?
+  createdAt             DateTime               @default(now())
+  updatedAt             DateTime               @updatedAt
+  auditLogs             AuditLog[]
+  assignedContacts      Contact[]              @relation("ContactAssignee")
+  crmActivities         CrmActivity[]          @relation("CrmActivityActor")
+  assignedCustomers     Customer[]             @relation("CustomerAssignee")
+  approvedAdjustments   InventoryAdjustment[]  @relation("AdjustmentApprover")
+  createdMovements      StockMovement[]        @relation("MovementCreator")
+  assignedLeads         Lead[]                 @relation("UserAssignedLeads")
+  createdMeetings       Meeting[]              @relation("MeetingCreator")
+  notifications         Notification[]
+  approvedResetRequests PasswordResetRequest[] @relation("ResetApprover")
+  passwordResetRequests PasswordResetRequest[] @relation("UserResetRequests")
+  ticketMessages        TicketMessage[]
+  ticketNotes           TicketNote[]
+  assignedTickets       Ticket[]               @relation("TicketAssignee")
+  createdTodos          Todo[]                 @relation("TodoCreator")
+  approver              User?                  @relation("ApproverToApprovees", fields: [approverId], references: [id])
+  approvees             User[]                 @relation("ApproverToApprovees")
+  department            Department?            @relation(fields: [departmentId], references: [id])
+  location              Location?              @relation(fields: [locationId], references: [id])
+  reportingManager      User?                  @relation("ManagerToSubordinates", fields: [reportingManagerId], references: [id])
+  subordinates          User[]                 @relation("ManagerToSubordinates")
+  createdBillPayments   VendorBillPayment[]    @relation("BillPaymentCreator")
+  createdBills          VendorBill[]           @relation("BillCreator")
+  managedWarehouses     Warehouse[]            @relation("WarehouseManager")
+  meetingAttendees      Meeting[]              @relation("MeetingAttendees")
+  roles                 Role[]                 @relation("RoleToUser")
+  todos                 Todo[]                 @relation("TodoAssignees")
+  assignedFollowUps     FollowUp[]             @relation("FollowUpAssignee")
+  createdFollowUps      FollowUp[]             @relation("FollowUpCreator")
+  followUpReminderLogs  FollowUpReminderLog[]
+
+  @@map("users")
+}
+
+model Department {
+  id          String   @id @default(uuid())
+  name        String   @unique
+  description String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  users       User[]
+
+  @@map("departments")
+}
+
+model Location {
+  id        String   @id @default(uuid())
+  name      String   @unique
+  address   String?
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  users     User[]
+
+  @@map("locations")
+}
+
+model UserInvitation {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  name         String
+  departmentId String
+  roleId       String
+  token        String?  @unique
+  status       String   @default("Pending")
+  expiresAt    DateTime
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@map("user_invitations")
+}
+
+model TodoGroup {
+  id          String   @id @default(uuid())
+  name        String   @unique
+  description String?
+  color       String?  @default("blue")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  todos       Todo[]
+
+  @@map("todo_groups")
+}
+
+model Todo {
+  id          String     @id @default(uuid())
+  title       String
+  description String?
+  priority    String     @default("Medium")
+  status      String     @default("Created")
+  dueDate     DateTime?
+  groupId     String?
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+  creatorId   String?
+  customerId  String?
+  leadId      String?
+  source      String?
+  sourceId    String?
+  progress    Int        @default(0)
+  creator     User?      @relation("TodoCreator", fields: [creatorId], references: [id])
+  customer    Customer?  @relation(fields: [customerId], references: [id])
+  group       TodoGroup? @relation(fields: [groupId], references: [id])
+  lead        Lead?      @relation(fields: [leadId], references: [id])
+  assignees   User[]     @relation("TodoAssignees")
+  followUp    FollowUp?  @relation("FollowUpTodo")
+
+  @@map("todos")
+}
+
+model Role {
+  id          String           @id @default(uuid())
+  name        String           @unique
+  description String?
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+  permissions RolePermission[]
+  users       User[]           @relation("RoleToUser")
+
+  @@map("roles")
+}
+
+model Permission {
+  id          String           @id @default(uuid())
+  name        String           @unique
+  description String?
+  module      String
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+  roles       RolePermission[]
+
+  @@map("permissions")
+}
+
+model RolePermission {
+  id           String     @id @default(uuid())
+  roleId       String
+  permissionId String
+  permission   Permission @relation(fields: [permissionId], references: [id])
+  role         Role       @relation(fields: [roleId], references: [id])
+
+  @@unique([roleId, permissionId])
+  @@map("role_permissions")
+}
+
+model Setting {
+  id    String @id @default(uuid())
+  key   String @unique
+  value String
+  group String @default("general")
+
+  @@map("settings")
+}
+
+model Category {
+  id          String    @id @default(uuid())
+  name        String
+  type        String
+  description String?
+  isActive    Boolean   @default(true)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  expenses    Expense[]
+
+  @@map("categories")
+}
+
+model Expense {
+  id              String    @id @default(uuid())
+  amount          Float
+  date            DateTime
+  description     String?
+  categoryId      String
+  status          String    @default("draft")
+  paymentMethod   String?
+  merchant        String?
+  reference       String?
+  receiptUrl      String?
+  approvedBy      String?
+  approvalDate    DateTime?
+  rejectionReason String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  category        Category  @relation(fields: [categoryId], references: [id])
+
+  @@map("expenses")
+}
+
+model LedgerEntry {
+  id          String   @id @default(uuid())
+  date        DateTime @default(now())
+  description String
+  type        String   @default("expense")
+  debit       Float    @default(0)
+  credit      Float    @default(0)
+  balance     Float
+  reference   String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@map("ledger_entries")
+}
+
+model Activity {
+  id        String   @id @default(uuid())
+  type      String
+  message   String
+  vendorId  String?
+  userId    String?
+  entityId  String?
+  createdAt DateTime @default(now())
+  vendor    Vendor?  @relation(fields: [vendorId], references: [id])
+
+  @@map("activities")
+}
+
+model InventoryCategory {
+  id          String      @id @default(uuid())
+  name        String      @unique
+  slug        String      @unique
+  description String?
+  status      String      @default("Active")
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+  products    Inventory[]
+
+  @@map("inventory_categories")
+}
+
+model Warehouse {
+  id        String          @id @default(uuid())
+  name      String          @unique
+  location  String?
+  managerId String?
+  createdAt DateTime        @default(now())
+  updatedAt DateTime        @updatedAt
+  movements StockMovement[]
+  products  Inventory[]
+  manager   User?           @relation("WarehouseManager", fields: [managerId], references: [id])
+
+  @@map("warehouses")
+}
+
+model Inventory {
+  id           String                @id @default(uuid())
+  sku          String                @unique
+  name         String
+  description  String?
+  categoryId   String?
+  vendorId     String?
+  costPrice    Float                 @default(0)
+  sellingPrice Float                 @default(0)
+  currentStock Int                   @default(0)
+  minimumStock Int                   @default(10)
+  reorderLevel Int                   @default(15)
+  unit         String                @default("pc")
+  status       String                @default("In Stock")
+  type         String                @default("Product")
+  isTracked    Boolean               @default(true)
+  isActive     Boolean               @default(true)
+  warehouseId  String?
+  createdAt    DateTime              @default(now())
+  updatedAt    DateTime              @updatedAt
+  adjustments  InventoryAdjustment[]
+  movements    StockMovement[]
+  category     InventoryCategory?    @relation(fields: [categoryId], references: [id])
+  vendor       Vendor?               @relation(fields: [vendorId], references: [id])
+  warehouse    Warehouse?            @relation(fields: [warehouseId], references: [id])
+
+  @@map("inventory_products")
+}
+
+model StockMovement {
+  id            String     @id @default(uuid())
+  productId     String
+  warehouseId   String?
+  type          String
+  quantity      Int
+  beforeStock   Int        @default(0)
+  afterStock    Int        @default(0)
+  referenceType String?
+  referenceId   String?
+  cost          Float?
+  notes         String?
+  createdBy     String?
+  date          DateTime   @default(now())
+  creator       User?      @relation("MovementCreator", fields: [createdBy], references: [id])
+  product       Inventory  @relation(fields: [productId], references: [id])
+  warehouse     Warehouse? @relation(fields: [warehouseId], references: [id])
+
+  @@map("inventory_movements")
+}
+
+model InventoryAdjustment {
+  id         String    @id @default(uuid())
+  productId  String
+  oldQty     Int
+  newQty     Int
+  difference Int
+  reason     String
+  approvedBy String?
+  notes      String?
+  createdAt  DateTime  @default(now())
+  approver   User?     @relation("AdjustmentApprover", fields: [approvedBy], references: [id])
+  product    Inventory @relation(fields: [productId], references: [id])
+
+  @@map("inventory_adjustments")
+}
+
+model Vendor {
+  id                  String          @id @default(uuid())
+  name                String          @unique
+  contactPerson       String?
+  email               String?
+  phone               String?
+  website             String?
+  taxNumber           String?
+  currency            String          @default("USD")
+  paymentTerms        Int             @default(30)
+  billingAddressLine1 String?
+  billingAddressLine2 String?
+  city                String?
+  state               String?
+  country             String?
+  postcode            String?
+  status              String          @default("Active")
+  createdAt           DateTime        @default(now())
+  updatedAt           DateTime        @updatedAt
+  activities          Activity[]
+  inventory           Inventory[]
+  purchaseOrders      PurchaseOrder[]
+  bills               VendorBill[]
+
+  @@map("vendors")
+}
+
+model Lead {
+  id                String        @id @default(uuid())
+  title             String
+  companyName       String
+  contactPerson     String
+  email             String?
+  phone             String?
+  source            String?
+  pipelineStage     String        @default("New")
+  value             Float         @default(0)
+  assignedUserId    String?
+  priority          String        @default("Medium")
+  notes             String?
+  expectedCloseDate DateTime?
+  tags              String[]      @default([])
+  status            String        @default("Open")
+  dpiitNumber       String?
+  industryVertical  String?
+  altPhone          String?
+  linkedinUrl       String?
+  website           String?
+  companyUrl        String?
+  address           String?
+  city              String?
+  state             String?
+  zipcode           String?
+  sortOrder         Int           @default(0)
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+  customerId        String?
+  nextFollowUpAt    DateTime?
+  activities        CrmActivity[]
+  assignedUser      User?         @relation("UserAssignedLeads", fields: [assignedUserId], references: [id])
+  customer          Customer?     @relation(fields: [customerId], references: [id])
+  meetings          Meeting[]
+  todos             Todo[]
+  followUps         FollowUp[]
+
+  @@map("leads")
+}
+
+model Customer {
+  id             String        @id @default(uuid())
+  name           String
+  email          String?
+  phone          String?
+  type           String        @default("Company")
+  status         String        @default("Active")
+  source         String?
+  assignedUserId String?
+  companyName    String?
+  nextFollowUp   DateTime?
+  notes          String?
+  address        String?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  contacts       Contact[]
+  activities     CrmActivity[]
+  assignedUser   User?         @relation("CustomerAssignee", fields: [assignedUserId], references: [id])
+  leads          Lead[]
+  meetings       Meeting[]
+  tickets        Ticket[]
+  todos          Todo[]
+
+  @@map("customers")
+}
+
+model Contact {
+  id                     String    @id @default(uuid())
+  firstName              String
+  lastName               String
+  email                  String?
+  phone                  String?
+  altPhone               String?
+  jobTitle               String?
+  department             String?
+  customerId             String?
+  status                 String    @default("Active")
+  isPrimary              Boolean   @default(false)
+  type                   String    @default("Individual")
+  assignedUserId         String?
+  preferredCommunication String?   @default("Email")
+  tags                   String[]  @default([])
+  followUpDate           DateTime?
+  address                String?
+  notes                  String?
+  createdAt              DateTime  @default(now())
+  updatedAt              DateTime  @updatedAt
+  assignedUser           User?     @relation("ContactAssignee", fields: [assignedUserId], references: [id])
+  customer               Customer? @relation(fields: [customerId], references: [id])
+
+  @@map("contacts")
+}
+
+model Ticket {
+  id               String           @id @default(uuid())
+  ticketNumber     String?          @unique
+  subject          String
+  customerId       String?
+  customerName     String?
+  department       String
+  category         String?
+  priority         String           @default("Medium")
+  status           String           @default("Open")
+  source           String           @default("Web")
+  slaDueDate       DateTime?
+  assignedUserId   String?
+  description      String
+  attachmentUrl    String?
+  resolvedAt       DateTime?
+  closedAt         DateTime?
+  lastActivityAt   DateTime         @default(now())
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+  ticketActivities TicketActivity[]
+  messages         TicketMessage[]
+  notes            TicketNote[]
+  assignedUser     User?            @relation("TicketAssignee", fields: [assignedUserId], references: [id])
+  customer         Customer?        @relation(fields: [customerId], references: [id])
+
+  @@map("tickets")
+}
+
+model TicketActivity {
+  id        String   @id @default(uuid())
+  ticketId  String
+  userId    String?
+  action    String
+  oldValue  String?
+  newValue  String?
+  createdAt DateTime @default(now())
+  ticket    Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+
+  @@map("ticket_activities")
+}
+
+model TicketNote {
+  id        String   @id @default(uuid())
+  ticketId  String
+  userId    String?
+  content   String
+  createdAt DateTime @default(now())
+  ticket    Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  author    User?    @relation(fields: [userId], references: [id])
+
+  @@map("ticket_notes")
+}
+
+model TicketMessage {
+  id         String   @id @default(uuid())
+  ticketId   String
+  userId     String?
+  isCustomer Boolean  @default(false)
+  content    String
+  createdAt  DateTime @default(now())
+  ticket     Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  author     User?    @relation(fields: [userId], references: [id])
+
+  @@map("ticket_messages")
+}
+
+model Invoice {
+  id            String    @id @default(uuid())
+  number        String    @unique
+  customerId    String
+  customerName  String?
+  issueDate     DateTime  @default(now())
+  dueDate       DateTime
+  amount        Float
+  discount      Float     @default(0)
+  discountType  String    @default("Fixed")
+  discountValue Float     @default(0)
+  taxAmount     Float     @default(0)
+  totalAmount   Float
+  balance       Float     @default(0)
+  status        String    @default("draft")
+  items         Json?
+  notes         String?
+  terms         String?
+  orderId       String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  payments      Payment[]
+
+  @@map("invoices")
+}
+
+model Payment {
+  id            String    @id @default(uuid())
+  receiptNumber String    @unique
+  invoiceId     String
+  customerId    String?
+  customerName  String?
+  amount        Float
+  date          DateTime  @default(now())
+  method        String
+  status        String    @default("Success")
+  note          String?
+  reference     String?
+  refundAmount  Float?
+  refundDate    DateTime?
+  refundReason  String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  invoice       Invoice   @relation(fields: [invoiceId], references: [id])
+
+  @@map("payments")
+}
+
+model Quotation {
+  id            String   @id @default(uuid())
+  number        String   @unique
+  customerId    String
+  customerName  String?
+  title         String?
+  issueDate     DateTime @default(now())
+  validUntil    DateTime
+  subtotal      Float    @default(0)
+  discount      Float    @default(0)
+  discountType  String   @default("Fixed")
+  discountValue Float    @default(0)
+  taxAmount     Float    @default(0)
+  totalAmount   Float    @default(0)
+  status        String   @default("Draft")
+  items         Json?
+  notes         String?
+  terms         String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@map("quotations")
+}
+
+model Order {
+  id            String    @id @default(uuid())
+  number        String    @unique
+  customerId    String
+  customerName  String?
+  title         String?
+  issueDate     DateTime  @default(now())
+  deliveryDate  DateTime?
+  subtotal      Float     @default(0)
+  discount      Float     @default(0)
+  discountType  String    @default("Fixed")
+  discountValue Float     @default(0)
+  taxAmount     Float     @default(0)
+  totalAmount   Float     @default(0)
+  status        String    @default("Draft")
+  items         Json?
+  notes         String?
+  terms         String?
+  quotationId   String?   @unique
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@map("orders")
+}
+
+model PurchaseOrder {
+  id               String              @id @default(uuid())
+  number           String              @unique
+  vendorId         String
+  vendorName       String?
+  issueDate        DateTime            @default(now())
+  deliveryDate     DateTime?
+  expectedDelivery DateTime?
+  currency         String              @default("USD")
+  subtotal         Float               @default(0)
+  taxAmount        Float               @default(0)
+  discountType     String              @default("Fixed")
+  discountValue    Float               @default(0)
+  discountAmount   Float               @default(0)
+  totalAmount      Float               @default(0)
+  status           String              @default("Draft")
+  notes            String?
+  terms            String?
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
+  receipts         GoodsReceipt[]
+  items            PurchaseOrderItem[]
+  vendor           Vendor              @relation(fields: [vendorId], references: [id])
+  bills            VendorBill[]
+
+  @@map("purchase_orders")
+}
+
+model PurchaseOrderItem {
+  id               String        @id @default(uuid())
+  purchaseOrderId  String
+  productId        String?
+  productName      String
+  description      String?
+  quantity         Float         @default(1)
+  receivedQuantity Float         @default(0)
+  unitPrice        Float         @default(0)
+  taxPercent       Float         @default(0)
+  taxAmount        Float         @default(0)
+  discountType     String        @default("Fixed")
+  discountValue    Float         @default(0)
+  discountAmount   Float         @default(0)
+  totalAmount      Float         @default(0)
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+  purchaseOrder    PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
+
+  @@map("purchase_order_items")
+}
+
+model GoodsReceipt {
+  id              String             @id @default(uuid())
+  number          String             @unique
+  purchaseOrderId String
+  vendorId        String
+  date            DateTime           @default(now())
+  receivedBy      String?
+  notes           String?
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+  items           GoodsReceiptItem[]
+  purchaseOrder   PurchaseOrder      @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
+
+  @@map("goods_receipts")
+}
+
+model GoodsReceiptItem {
+  id                  String       @id @default(uuid())
+  receiptId           String
+  purchaseOrderItemId String
+  productId           String?
+  productName         String
+  quantity            Float        @default(0)
+  createdAt           DateTime     @default(now())
+  updatedAt           DateTime     @updatedAt
+  receipt             GoodsReceipt @relation(fields: [receiptId], references: [id], onDelete: Cascade)
+
+  @@map("goods_receipt_items")
+}
+
+model VendorBill {
+  id              String              @id @default(uuid())
+  number          String              @unique
+  vendorId        String
+  vendorName      String?
+  purchaseOrderId String?
+  issueDate       DateTime            @default(now())
+  dueDate         DateTime
+  currency        String              @default("USD")
+  subtotal        Float               @default(0)
+  taxAmount       Float               @default(0)
+  discountAmount  Float               @default(0)
+  totalAmount     Float               @default(0)
+  paidAmount      Float               @default(0)
+  balance         Float               @default(0)
+  status          String              @default("unpaid")
+  notes           String?
+  terms           String?
+  createdBy       String?
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
+  items           VendorBillItem[]
+  payments        VendorBillPayment[]
+  creator         User?               @relation("BillCreator", fields: [createdBy], references: [id])
+  purchaseOrder   PurchaseOrder?      @relation(fields: [purchaseOrderId], references: [id])
+  vendor          Vendor              @relation(fields: [vendorId], references: [id])
+
+  @@map("vendor_bills")
+}
+
+model VendorBillItem {
+  id              String     @id @default(uuid())
+  billId          String
+  productId       String?
+  productName     String?
+  description     String?
+  quantity        Float      @default(1)
+  unitPrice       Float      @default(0)
+  taxPercent      Float      @default(0)
+  taxAmount       Float      @default(0)
+  discountPercent Float      @default(0)
+  discountAmount  Float      @default(0)
+  lineTotal       Float      @default(0)
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+  bill            VendorBill @relation(fields: [billId], references: [id], onDelete: Cascade)
+
+  @@map("vendor_bill_items")
+}
+
+model VendorBillPayment {
+  id            String     @id @default(uuid())
+  billId        String
+  amount        Float
+  paymentMethod String
+  referenceNo   String?
+  paymentDate   DateTime   @default(now())
+  notes         String?
+  createdBy     String?
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+  bill          VendorBill @relation(fields: [billId], references: [id], onDelete: Cascade)
+  creator       User?      @relation("BillPaymentCreator", fields: [createdBy], references: [id])
+
+  @@map("vendor_bill_payments")
+}
+
+model FinanceDashboardCache {
+  id        String   @id @default(uuid())
+  key       String   @unique
+  value     Json
+  updatedAt DateTime @updatedAt
+
+  @@map("finance_dashboard_cache")
+}
+
+model Currency {
+  id        String   @id @default(uuid())
+  code      String   @unique
+  name      String
+  symbol    String
+  rate      Float    @default(1.0)
+  isDefault Boolean  @default(false)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("currencies")
+}
+
+model TaxRate {
+  id        String   @id @default(uuid())
+  name      String
+  rate      Float
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("tax_rates")
+}
+
+model EmailTemplate {
+  id        String   @id @default(uuid())
+  name      String   @unique
+  subject   String
+  body      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("email_templates")
+}
+
+model AppModule {
+  id          String   @id @default(uuid())
+  name        String   @unique
+  slug        String   @unique
+  isEnabled   Boolean  @default(true)
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@map("app_modules")
+}
+
+model NumberSeries {
+  id         String   @id @default(uuid())
+  name       String   @unique
+  prefix     String
+  lastNumber Int      @default(0)
+  padding    Int      @default(4)
+  isActive   Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@map("number_series")
+}
+
+model AuditLog {
+  id        String   @id @default(uuid())
+  userId    String?
+  action    String
+  module    String
+  details   String?
+  ipAddress String?
+  createdAt DateTime @default(now())
+  user      User?    @relation(fields: [userId], references: [id])
+
+  @@map("audit_logs")
+}
+
+model PasswordResetRequest {
+  id         String    @id @default(uuid())
+  userId     String
+  userName   String
+  userEmail  String
+  status     String    @default("Pending")
+  approverId String?
+  approvedAt DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+  approver   User?     @relation("ResetApprover", fields: [approverId], references: [id])
+  user       User      @relation("UserResetRequests", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("password_reset_requests")
+}
+
+model Notification {
+  id         String    @id @default(uuid())
+  userId     String?
+  targetRole String?
+  title      String
+  message    String
+  type       String    @default("password_reset")
+  requestId  String?
+  isRead     Boolean   @default(false)
+  createdAt  DateTime  @default(now())
+  archivedAt DateTime?
+  deletedAt  DateTime?
+  user       User?     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("notifications")
+}
+
+model Meeting {
+  id          String     @id @default(uuid())
+  title       String
+  type        String     @default("Meeting")
+  description String?
+  startsAt    DateTime
+  endsAt      DateTime?
+  status      String     @default("Scheduled")
+  creatorId   String
+  customerId  String?
+  leadId      String?
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+  creator     User       @relation("MeetingCreator", fields: [creatorId], references: [id])
+  customer    Customer?  @relation(fields: [customerId], references: [id])
+  lead        Lead?      @relation(fields: [leadId], references: [id])
+  reminders   Reminder[]
+  attendees   User[]     @relation("MeetingAttendees")
+
+  @@map("meetings")
+}
+
+model Reminder {
+  id        String    @id @default(uuid())
+  meetingId String
+  remindAt  DateTime
+  sentAt    DateTime?
+  createdAt DateTime  @default(now())
+  meeting   Meeting   @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+
+  @@unique([meetingId, remindAt])
+  @@map("reminders")
+}
+
+model CrmActivity {
+  id         String    @id @default(uuid())
+  type       String
+  message    String
+  actorId    String?
+  customerId String?
+  leadId     String?
+  metadata   Json?
+  createdAt  DateTime  @default(now())
+  actor      User?     @relation("CrmActivityActor", fields: [actorId], references: [id])
+  customer   Customer? @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  lead       Lead?     @relation(fields: [leadId], references: [id], onDelete: Cascade)
+
+  @@index([customerId, createdAt])
+  @@index([leadId, createdAt])
+  @@map("crm_activities")
+}
+
+model FollowUp {
+  id           String    @id @default(uuid())
+  leadId       String
+  title        String
+  comment      String?
+  scheduledAt  DateTime
+  completedAt  DateTime?
+  status       String    @default("PENDING")
+  priority     String    @default("Medium")
+  assignedTo   String?
+  linkedTodoId String?   @unique
+  createdBy    String?
+  updatedBy    String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  lead         Lead      @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  assignee     User?     @relation("FollowUpAssignee", fields: [assignedTo], references: [id])
+  creator               User?                 @relation("FollowUpCreator", fields: [createdBy], references: [id])
+  linkedTodo            Todo?                 @relation("FollowUpTodo", fields: [linkedTodoId], references: [id], onDelete: SetNull)
+  reminderLogs          FollowUpReminderLog[]
+
+  @@index([leadId])
+  @@index([scheduledAt])
+  @@index([status])
+  @@index([createdBy])
+  @@map("follow_ups")
+}
+
+model FollowUpReminderLog {
+  id           String   @id @default(uuid())
+  followUpId   String
+  userId       String
+  reminderType String
+  sentAt       DateTime @default(now())
+
+  followUp     FollowUp @relation(fields: [followUpId], references: [id], onDelete: Cascade)
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([followUpId, userId, reminderType])
+  @@index([followUpId])
+  @@index([userId])
+  @@map("follow_up_reminder_logs")
+}
+
