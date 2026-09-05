@@ -19,6 +19,7 @@ import {
   securityHeadersMiddleware, 
   apiRateLimiter, 
   authRateLimiter 
+} from "./backend/src/middleware/security.middleware.js";
 import prisma, { reconfigurePrisma } from "./backend/src/prisma/index.js";
 import { resolveDatabaseConnection } from "./backend/src/services/db-connection.service.js";
 import { processDueEmailReminders } from "./backend/src/services/email.service.js";
