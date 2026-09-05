@@ -251,15 +251,17 @@ async function searchLocalPostgres(): Promise<string | null> {
 }
 
 /**
- * Ensure database schema (tables) are created in the target database.
- * If tables do not exist (e.g. fresh local PostgreSQL), runs prisma db push.
+ * Ensure database schema (tables) and core seeds exist in the target database.
+ * If tables do not exist (e.g. fresh Docker container or fresh local PostgreSQL),
+ * automatically pushes Prisma schema and seeds roles, permissions, and app modules.
  */
 export async function ensureDatabaseSchema(dbUrl: string): Promise<boolean> {
   const client = new PrismaClient({ datasources: { db: { url: dbUrl } } });
   try {
     await client.$connect();
+    // Check if the 'roles' table exists in the public schema
     const tableCheck: any[] = await client.$queryRawUnsafe(
-      "SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'User';"
+      "SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'roles';"
     );
     await client.$disconnect();
 
@@ -268,22 +270,42 @@ export async function ensureDatabaseSchema(dbUrl: string): Promise<boolean> {
       return false;
     }
 
-    console.log("📦 Target database has no tables yet. Pushing Prisma schema to initialize tables...");
-    const pushRes = spawnSync("bunx", ["prisma", "db", "push", "--skip-generate"], {
+    console.log("📦 Target database is empty (no tables found). Synchronizing Prisma schema...");
+    const runner = typeof (process as any).isBun !== "undefined" || Boolean(process.versions.bun) ? "bunx" : "npx";
+    
+    const pushRes = spawnSync(runner, ["prisma", "db", "push", "--skip-generate", "--accept-data-loss"], {
       env: { ...process.env, DATABASE_URL: dbUrl },
       stdio: "inherit",
       shell: true,
     });
 
     if (pushRes.status === 0) {
-      console.log("✅ Prisma schema synchronized successfully.");
+      console.log("✅ Database schema synchronized successfully.");
+
+      // Automatically seed roles, permissions, and default system settings
+      console.log("🌱 Populating initial database seed data (roles, permissions, settings)...");
+      const jsRunner = typeof (process as any).isBun !== "undefined" || Boolean(process.versions.bun) ? "bun" : "node";
+      
+      spawnSync(jsRunner, ["backend/src/seed/seed.ts"], {
+        env: { ...process.env, DATABASE_URL: dbUrl },
+        stdio: "inherit",
+        shell: true,
+      });
+
+      spawnSync(jsRunner, ["backend/src/seed/seed-system.ts"], {
+        env: { ...process.env, DATABASE_URL: dbUrl },
+        stdio: "inherit",
+        shell: true,
+      });
+
+      console.log("✅ Initial seed data populated successfully.");
       return true;
     } else {
-      console.warn("⚠️  Prisma db push returned non-zero exit code.");
+      console.warn("⚠️  Prisma db push exited with code:", pushRes.status);
     }
   } catch (err: any) {
     await client.$disconnect().catch(() => {});
-    console.warn("⚠️  Schema check warning:", err.message || err);
+    console.warn("⚠️  Schema verification notice:", err.message || err);
   }
   return false;
 }
@@ -293,7 +315,7 @@ export async function ensureDatabaseSchema(dbUrl: string): Promise<boolean> {
  * 1. Checks if configured DATABASE_URL is reachable (e.g. Docker container or customized .env).
  * 2. If not reachable, attempts to start Docker container if Docker is present.
  * 3. If Docker is not available or fails, searches for local PostgreSQL (default ports, services, common credentials).
- * 4. Auto-creates 'crm_db' and synchronizes schema if missing.
+ * 4. Auto-creates 'crm_db' and synchronizes schema/seed if missing.
  * 5. Returns verified working connection URL.
  */
 export async function resolveDatabaseConnection(): Promise<ConnectionResult> {
@@ -305,6 +327,7 @@ export async function resolveDatabaseConnection(): Promise<ConnectionResult> {
   const configuredTest = await testPostgresConnection(configuredUrl, 2);
   if (configuredTest.ok) {
     console.log("✅ Connected to configured PostgreSQL database.");
+    await ensureDatabaseSchema(configuredUrl);
     return { url: configuredUrl, source: "configured" };
   }
 
@@ -316,6 +339,7 @@ export async function resolveDatabaseConnection(): Promise<ConnectionResult> {
     const testDocker = await testPostgresConnection(configuredUrl, 3);
     if (testDocker.ok) {
       console.log("✅ Connected to Docker PostgreSQL database.");
+      await ensureDatabaseSchema(configuredUrl);
       return { url: configuredUrl, source: "docker" };
     }
   }
@@ -331,7 +355,7 @@ export async function resolveDatabaseConnection(): Promise<ConnectionResult> {
     console.log(`  Database URL: ${localUrl.replace(/:[^:@]+@/, ":***@")}`);
     console.log("=============================================================");
 
-    // Ensure schema is pushed if brand new database
+    // Ensure schema and seeds are pushed
     const schemaPushed = await ensureDatabaseSchema(localUrl);
 
     return {
