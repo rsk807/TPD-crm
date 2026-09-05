@@ -19,8 +19,8 @@ import {
   securityHeadersMiddleware, 
   apiRateLimiter, 
   authRateLimiter 
-} from "./backend/src/middleware/security.middleware.js";
-import prisma from "./backend/src/prisma/index.js";
+import prisma, { reconfigurePrisma } from "./backend/src/prisma/index.js";
+import { resolveDatabaseConnection } from "./backend/src/services/db-connection.service.js";
 import { processDueEmailReminders } from "./backend/src/services/email.service.js";
 import { processDueFollowUpReminders } from "./backend/src/services/follow-up-reminder.service.js";
 
@@ -80,34 +80,26 @@ async function startServer() {
   app.use(express.json({ limit: "10mb" }));
   app.use(express.urlencoded({ extended: true, limit: "10mb" }));
 
-  // Verify and log DB connection with retries
-  const maxRetries = 5;
-  let currentRetry = 0;
-  let connected = false;
-
-  while (currentRetry < maxRetries && !connected) {
-    try {
-      await prisma.$connect();
-      console.log("✅ Database connected successfully");
-      connected = true;
-      // Auto-bootstrap administrator account on startup
-      try {
-        await bootstrapAdminUser();
-      } catch (bootErr: any) {
-        console.warn("⚠️ Warning during admin bootstrap:", bootErr.message || bootErr);
-      }
-    } catch (err: any) {
-      currentRetry++;
-      console.error(`❌ Database connection failed (attempt ${currentRetry}/${maxRetries}):`, err.message || err);
-      if (currentRetry < maxRetries) {
-        console.log(`Retrying in ${currentRetry * 2} seconds...`);
-        await new Promise(resolve => setTimeout(resolve, currentRetry * 2000));
-      }
+  // Database Auto-Discovery & Connection (Docker vs Local PostgreSQL)
+  let dbConn: any;
+  try {
+    dbConn = await resolveDatabaseConnection();
+    if (dbConn.url && dbConn.url !== process.env.DATABASE_URL) {
+      await reconfigurePrisma(dbConn.url);
     }
+  } catch (err: any) {
+    console.error("❌ Fatal Database Connection Error:", err.message || err);
+    throw err;
   }
 
-  if (!connected) {
-    throw new Error("⛔ Could not connect to database after multiple attempts.");
+  await prisma.$connect();
+  console.log(`✅ Database connected successfully (${dbConn.source === "local_postgres" ? "Local PostgreSQL" : "Docker / Primary"})`);
+  
+  // Auto-bootstrap administrator account on startup
+  try {
+    await bootstrapAdminUser();
+  } catch (bootErr: any) {
+    console.warn("⚠️ Warning during admin bootstrap:", bootErr.message || bootErr);
   }
 
   // 1. Email Reminders Background Loop (every 60 seconds)
