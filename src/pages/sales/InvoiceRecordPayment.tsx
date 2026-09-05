@@ -27,9 +27,7 @@ import {
   SelectValue 
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
-import { getStorageData } from "@/lib/safe-storage";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { format } from "date-fns";
@@ -92,23 +90,6 @@ export function InvoiceRecordPaymentPage() {
       });
       
       if (res.success) {
-        // Sync with localStorage for Ledger
-        const savedPayments = getStorageData<any>("sales_payments");
-        
-        const newPayment = {
-          ...paymentData,
-          id: res.data?.id || `PAY-${Date.now()}`,
-          customerId: invoice.customerId,
-          customerName: invoice.customerName,
-          invoiceId: invoice.id,
-          invoiceNumber: invoice.number,
-          receiptNumber: res.data?.receiptNumber || `RCP-${Date.now()}`,
-          status: 'Success',
-          createdAt: new Date().toISOString()
-        };
-
-        localStorage.setItem("sales_payments", JSON.stringify([newPayment, ...savedPayments]));
-        
         // Notify Ledger, Dashboard and Reports
         window.dispatchEvent(new Event("ledger-updated"));
         window.dispatchEvent(new Event("finance-dashboard-updated"));

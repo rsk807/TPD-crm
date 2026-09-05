@@ -216,26 +216,28 @@ export default function NumberSeriesPage() {
                  />
                </div>
              </div>
-             <div className="grid grid-cols-2 gap-4">
-               <div className="space-y-2">
-                 <Label className="text-[10px] uppercase font-bold text-slate-400 ml-1">Digits Padding</Label>
-                 <Input 
-                   type="number"
-                   value={formData.padding}
-                   onChange={e => setFormData({ ...formData, padding: parseInt(e.target.value) })}
-                   className="rounded-xl bg-slate-50 border-none h-11" 
-                 />
-               </div>
-               <div className="space-y-2">
-                 <Label className="text-[10px] uppercase font-bold text-slate-400 ml-1">Next Number</Label>
-                 <Input 
-                   type="number"
-                   value={formData.nextNumber}
-                   onChange={e => setFormData({ ...formData, nextNumber: parseInt(e.target.value) })}
-                   className="rounded-xl bg-slate-50 border-none h-11" 
-                 />
-               </div>
-             </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label className="text-[10px] uppercase font-bold text-slate-400 ml-1">Digits Padding</Label>
+                  <Input 
+                    type="number"
+                    min="1"
+                    value={formData.padding}
+                    onChange={e => setFormData({ ...formData, padding: parseInt(e.target.value) || 1 })}
+                    className="rounded-xl bg-slate-50 border-none h-11" 
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label className="text-[10px] uppercase font-bold text-slate-400 ml-1">Next Number</Label>
+                  <Input 
+                    type="number"
+                    min="1"
+                    value={formData.nextNumber}
+                    onChange={e => setFormData({ ...formData, nextNumber: parseInt(e.target.value) || 1 })}
+                    className="rounded-xl bg-slate-50 border-none h-11" 
+                  />
+                </div>
+              </div>
              
              <div className="p-4 rounded-2xl bg-blue-50 border border-blue-100">
                 <p className="text-[10px] uppercase font-black text-blue-400 tracking-widest mb-1">Live Preview</p>

@@ -208,34 +208,41 @@ export class TicketsController extends BaseController {
       source, slaDueDate
     } = req.body;
     
-    const finalCustomerId = (customerId || customer_id || null);
-    const finalAssignedUserId = (assignedUserId || assigned_to || null);
-    const finalCategory = category || category_id;
-
-    const cleanCustomerId = (finalCustomerId === 'null' || finalCustomerId === 'unassigned' || finalCustomerId === 'walkin' || !finalCustomerId) ? null : finalCustomerId;
-    const cleanAssignedUserId = (finalAssignedUserId === 'null' || finalAssignedUserId === 'unassigned' || !finalAssignedUserId) ? null : finalAssignedUserId;
-
     const existingTicket = await prisma.ticket.findUnique({
       where: { id: req.params.id }
     });
 
     if (!existingTicket) throw new Error("Ticket not found");
 
+    const hasCustomerKey = 'customerId' in req.body || 'customer_id' in req.body;
+    const finalCustomerId = customerId || customer_id || null;
+    const cleanCustomerId = hasCustomerKey
+      ? ((finalCustomerId === 'null' || finalCustomerId === 'unassigned' || finalCustomerId === 'walkin' || !finalCustomerId) ? null : finalCustomerId)
+      : existingTicket.customerId;
+
+    const hasAssigneeKey = 'assignedUserId' in req.body || 'assigned_to' in req.body;
+    const finalAssignedUserId = assignedUserId || assigned_to || null;
+    const cleanAssignedUserId = hasAssigneeKey
+      ? ((finalAssignedUserId === 'null' || finalAssignedUserId === 'unassigned' || !finalAssignedUserId) ? null : finalAssignedUserId)
+      : existingTicket.assignedUserId;
+
+    const finalCategory = category !== undefined ? category : (category_id !== undefined ? category_id : existingTicket.category);
+
     const ticket = await prisma.ticket.update({
       where: { id: req.params.id },
       data: {
-        subject,
+        subject: subject !== undefined ? subject : existingTicket.subject,
         customerId: cleanCustomerId,
-        customerName,
-        department,
+        customerName: customerName !== undefined ? customerName : existingTicket.customerName,
+        department: department !== undefined ? department : existingTicket.department,
         category: finalCategory,
-        priority,
+        priority: priority !== undefined ? priority : existingTicket.priority,
         assignedUserId: cleanAssignedUserId,
-        description,
-        attachmentUrl,
-        status,
-        source,
-        slaDueDate: slaDueDate ? new Date(slaDueDate) : undefined,
+        description: description !== undefined ? description : existingTicket.description,
+        attachmentUrl: attachmentUrl !== undefined ? attachmentUrl : existingTicket.attachmentUrl,
+        status: status !== undefined ? status : existingTicket.status,
+        source: source !== undefined ? source : existingTicket.source,
+        slaDueDate: slaDueDate !== undefined ? (slaDueDate ? new Date(slaDueDate) : null) : existingTicket.slaDueDate,
         lastActivityAt: new Date()
       }
     });
@@ -411,12 +418,13 @@ export class TicketsController extends BaseController {
   addNote = this.handleRequest(async (req: Request) => {
     const { id } = req.params;
     const { content, userId } = req.body;
+    const authorId = userId || (req as any).user?.id || null;
 
     const note = await prisma.ticketNote.create({
       data: {
         ticketId: id,
         content,
-        userId: userId || null
+        userId: authorId
       },
       include: {
         author: true
@@ -471,13 +479,14 @@ export class TicketsController extends BaseController {
   sendMessage = this.handleRequest(async (req: Request) => {
     const { id } = req.params;
     const { content, isCustomer, userId } = req.body;
+    const authorId = userId || (isCustomer ? null : (req as any).user?.id || null);
 
     const message = await prisma.ticketMessage.create({
       data: {
         ticketId: id,
         content,
         isCustomer: !!isCustomer,
-        userId: userId || null
+        userId: authorId
       },
       include: {
         author: true

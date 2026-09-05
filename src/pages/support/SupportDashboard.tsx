@@ -179,7 +179,7 @@ export default function SupportDashboard() {
             <LayoutDashboard className="h-4 w-4" />
             All Tickets
           </Button>
-          <Button variant="outline" onClick={() => navigate('/support/reports')} className="hidden sm:flex dark:bg-slate-900 dark:border-slate-800 dark:text-slate-200 font-bold h-10 px-4 rounded-xl shadow-sm italic transition-all hover:bg-slate-50">
+          <Button variant="outline" onClick={() => navigate('/reports/efficiency')} className="hidden sm:flex dark:bg-slate-900 dark:border-slate-800 dark:text-slate-200 font-bold h-10 px-4 rounded-xl shadow-sm italic transition-all hover:bg-slate-50">
             Ticket Reports
           </Button>
           <Button 

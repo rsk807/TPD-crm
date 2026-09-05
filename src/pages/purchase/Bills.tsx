@@ -36,7 +36,6 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
 import { api } from "@/lib/api";
 import { toast } from "sonner";
-import { getStorageData } from "@/lib/safe-storage";
 import { Skeleton } from "@/components/ui/skeleton";
 import { format } from "date-fns";
 import { useNavigate } from "react-router-dom";
@@ -109,11 +108,6 @@ export default function BillsPage() {
       const response = await api.get(`/purchase/bills?${params.toString()}`);
       setBills(response.data.items);
       setPagination(response.data.pagination);
-
-      // Sync with localStorage for Reports
-      if (response.data.items && response.data.items.length > 0) {
-        localStorage.setItem("purchase_bills", JSON.stringify(response.data.items));
-      }
     } catch (error) {
       console.error("Fetch bills error:", error);
       toast.error("Failed to load bills");
@@ -130,20 +124,6 @@ export default function BillsPage() {
         paymentDate: new Date().toISOString()
       };
       await api.post(`/purchase/bills/${bill.id}/payments`, paymentData);
-
-      // Sync bill status in localStorage
-      const savedBills = getStorageData<any>("purchase_bills");
-      const updatedBills = savedBills.map((b: any) => 
-        b.id === bill.id ? { ...b, status: 'paid', balance: 0, paidDate: paymentData.paymentDate } : b
-      );
-      localStorage.setItem("purchase_bills", JSON.stringify(updatedBills));
-
-      // Sync payment to localStorage
-      const savedPayments = getStorageData<any>("purchase_bill_payments");
-      localStorage.setItem("purchase_bill_payments", JSON.stringify([
-        { ...paymentData, billId: bill.id, billNumber: bill.number, id: `PAY-${Date.now()}` },
-        ...savedPayments
-      ]));
 
       // Notify Ledger and Dashboard
       window.dispatchEvent(new Event("ledger-updated"));

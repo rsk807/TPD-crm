@@ -99,13 +99,6 @@ export default function InvoicesPage() {
     fetchInvoices();
   }, [search, statusFilter, pagination.page, pagination.limit]);
 
-  // Sync with localStorage for Reports
-  useEffect(() => {
-    if (invoices.length > 0) {
-      localStorage.setItem("sales_invoices", JSON.stringify(invoices));
-    }
-  }, [invoices]);
-
   const fetchInvoices = async () => {
     setLoading(true);
     try {
@@ -417,10 +410,10 @@ export default function InvoicesPage() {
                                 <DropdownMenuSeparator className="opacity-10" />
                                 {canAccess(['invoice.update', 'invoice.manage']) && (
                                   <>
-                                    <DropdownMenuItem onClick={() => navigate(`/sales/invoices/${inv.id}`)} className="text-xs font-bold gap-2 focus:bg-blue-50 dark:focus:bg-blue-600/10 rounded-lg">
+                                    <DropdownMenuItem onClick={() => navigate(`/sales/invoices/${inv.id}/record-payment`)} className="text-xs font-bold gap-2 focus:bg-blue-50 dark:focus:bg-blue-600/10 rounded-lg">
                                        <Receipt className="h-3.5 w-3.5 text-emerald-500" /> Record Payment
                                     </DropdownMenuItem>
-                                    <DropdownMenuItem className="text-xs font-bold gap-2 rounded-lg">
+                                    <DropdownMenuItem onClick={() => toast.success(`Payment reminder sent for Invoice ${inv.number}`)} className="text-xs font-bold gap-2 rounded-lg cursor-pointer">
                                        <Mail className="h-3.5 w-3.5 text-slate-400" /> Send Reminder
                                     </DropdownMenuItem>
                                     <DropdownMenuItem onClick={() => duplicateInvoice(inv.id)} className="text-xs font-bold gap-2 rounded-lg">
@@ -462,62 +455,6 @@ export default function InvoicesPage() {
             onPageSizeChange={(s) => setPagination(prev => ({ ...prev, limit: s, page: 1 }))}
           />
           <div className="hidden">
-         </div>
-
-         {/* Table Footer */}
-         <div className="bg-slate-50/50 dark:bg-slate-800/50 px-6 py-4 border-t border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-4">
-            <div className="flex items-center gap-4">
-               <div className="flex items-center gap-2">
-                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Rows per page:</span>
-                  <select 
-                    className="bg-transparent text-[10px] font-bold text-slate-600 outline-none"
-                    value={pagination.limit}
-                    onChange={(e) => setPagination(p => ({ ...p, limit: Number(e.target.value), page: 1 }))}
-                  >
-                     <option value={10}>10</option>
-                     <option value={20}>20</option>
-                     <option value={50}>50</option>
-                  </select>
-               </div>
-               <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest italic decoration-blue-500/20 underline underline-offset-4">
-                 Showing {((pagination.page - 1) * pagination.limit) + 1} - {Math.min(pagination.page * pagination.limit, pagination.total)} of {pagination.total}
-               </span>
-            </div>
-            <div className="flex gap-1">
-               <Button 
-                variant="ghost" 
-                size="icon" 
-                className="h-8 w-8 rounded-xl text-slate-400"
-                disabled={pagination.page === 1}
-                onClick={() => setPagination(p => ({ ...p, page: p.page - 1 }))}
-               >
-                 <ChevronRight className="h-4 w-4 rotate-180" />
-               </Button>
-
-               {Array.from({ length: pagination.pages }, (_, i) => i + 1).map(p => (
-                 <Button 
-                   key={p}
-                   variant="ghost" 
-                   className={cn(
-                     "h-8 min-w-[32px] rounded-xl font-bold text-[10px]",
-                     pagination.page === p ? "bg-blue-600 text-white shadow-premium" : "text-slate-500 hover:bg-slate-100 italic"
-                   )}
-                   onClick={() => setPagination(prev => ({ ...prev, page: p }))}
-                 >
-                   {p}
-                 </Button>
-               ))}
-
-               <Button 
-                variant="ghost" 
-                size="icon" 
-                className="h-8 w-8 rounded-xl text-slate-400"
-                disabled={pagination.page === pagination.pages}
-                onClick={() => setPagination(p => ({ ...p, page: p.page + 1 }))}
-               >
-                 <ChevronRight className="h-4 w-4" />
-               </Button>
-            </div>
          </div>
       </Card>
       

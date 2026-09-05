@@ -62,29 +62,22 @@ export default function TicketEditPage() {
   });
 
   useEffect(() => {
-    const savedCategories = localStorage.getItem("support_categories");
-    let activeCategories: any[] = [];
-    
-    if (savedCategories) {
+    const loadCategories = async () => {
       try {
-        const parsed = JSON.parse(savedCategories);
-        if (Array.isArray(parsed)) {
-          activeCategories = parsed.filter((c: any) => c.active);
+        const res = await api.get('/categories?type=support');
+        if (res.success && Array.isArray(res.data) && res.data.length > 0) {
+          setCategories(res.data.filter((c: any) => c.isActive !== false));
+        } else {
+          setCategories([
+            { id: "cat_1", name: "Technical Support", active: true },
+            { id: "cat_2", name: "Billing & Finance", active: true },
+          ]);
         }
       } catch (e) {
-        console.error("Failed to parse categories", e);
+        console.error("Failed to load categories", e);
       }
-    }
-
-    // Fallback to minimal seed if empty
-    if (activeCategories.length === 0) {
-      activeCategories = [
-        { id: "cat_1", name: "Technical Support", active: true },
-        { id: "cat_2", name: "Billing & Finance", active: true },
-      ];
-    }
-
-    setCategories(activeCategories);
+    };
+    loadCategories();
   }, []);
 
   useEffect(() => {

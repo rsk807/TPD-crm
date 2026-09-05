@@ -11,7 +11,13 @@ export class PurchaseOrderController extends BaseController {
 
     const where: any = {};
     if (status && status !== 'All') {
-      where.status = status;
+      const statusStr = String(status);
+      if (statusStr.includes(',')) {
+        const statuses = statusStr.split(',').map(s => s.trim());
+        where.status = { in: statuses, mode: 'insensitive' };
+      } else {
+        where.status = { equals: statusStr, mode: 'insensitive' };
+      }
     }
     if (vendorId) {
       where.vendorId = vendorId;
@@ -96,7 +102,7 @@ export class PurchaseOrderController extends BaseController {
             const line = calculateLineTotal(item);
             return {
               productId: item.productId,
-              productName: item.productName,
+              productName: item.productName || item.description || 'Product',
               description: item.description,
               quantity: item.quantity,
               unitPrice: item.unitPrice,
@@ -157,7 +163,7 @@ export class PurchaseOrderController extends BaseController {
           const line = calculateLineTotal(item);
           return {
             productId: item.productId,
-            productName: item.productName,
+            productName: item.productName || item.description || 'Product',
             description: item.description,
             quantity: item.quantity,
             unitPrice: item.unitPrice,
@@ -252,7 +258,13 @@ export class PurchaseOrderController extends BaseController {
         });
 
         if (product) {
-          const warehouseId = product.warehouseId || (await prisma.warehouse.findFirst())?.id;
+          let warehouseId = product.warehouseId || (await prisma.warehouse.findFirst())?.id;
+          if (!warehouseId) {
+            const defaultWh = await prisma.warehouse.create({
+              data: { name: 'Main Warehouse', code: 'WH-MAIN', address: 'Headquarters', city: 'Primary', status: 'Active' }
+            });
+            warehouseId = defaultWh.id;
+          }
           
           await prisma.inventory.update({
             where: { id: item.productId },
@@ -267,7 +279,7 @@ export class PurchaseOrderController extends BaseController {
               productId: item.productId,
               type: 'IN',
               quantity: Math.floor(item.quantity),
-              warehouseId: warehouseId!,
+              warehouseId: warehouseId,
               referenceType: 'PURCHASE_ORDER',
               referenceId: po.number,
               cost: product.costPrice,

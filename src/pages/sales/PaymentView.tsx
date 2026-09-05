@@ -193,11 +193,11 @@ export default function PaymentViewPage() {
         </div>
         
         <div className="flex items-center gap-3">
-           <Button variant="outline" className="rounded-xl font-bold h-11 border-slate-200 dark:border-slate-700 shadow-sm gap-2">
+           <Button variant="outline" onClick={() => window.print()} className="rounded-xl font-bold h-11 border-slate-200 dark:border-slate-700 shadow-sm gap-2">
              <Printer className="h-4 w-4 text-slate-400" />
              <span>Print Receipt</span>
            </Button>
-           <Button variant="outline" className="rounded-xl font-bold h-11 border-slate-200 dark:border-slate-700 shadow-sm gap-2">
+           <Button variant="outline" onClick={() => window.print()} className="rounded-xl font-bold h-11 border-slate-200 dark:border-slate-700 shadow-sm gap-2">
              <Download className="h-4 w-4 text-slate-400" />
              <span>Download PDF</span>
            </Button>
@@ -347,18 +347,18 @@ export default function PaymentViewPage() {
                <CardContent className="p-6 space-y-4 bg-slate-900 text-white">
                   <div className="flex justify-between items-center text-sm opacity-60">
                     <span className="italic">Invoice Total Gross</span>
-                    <span className="font-mono">${payment.invoice?.totalAmount.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
+                    <span className="font-mono">${(payment.invoice?.totalAmount ?? payment.amount ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
                   </div>
                   <div className="flex justify-between items-center text-sm opacity-60 border-b border-white/5 pb-2">
                     <span className="italic font-bold">Previous Paid Sum</span>
-                    <span className="font-mono text-emerald-400">${(payment.invoice?.totalAmount - payment.invoice?.balance - (payment.status === 'Success' ? payment.amount : 0)).toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
+                    <span className="font-mono text-emerald-400">${(Math.max(0, (payment.invoice?.totalAmount ?? payment.amount) - (payment.invoice?.balance ?? 0) - (payment.status === 'Success' ? payment.amount : 0))).toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
                   </div>
                   
                   <div className="flex justify-between items-center py-4 bg-white/5 rounded-xl px-4 border border-white/10 my-4 shadow-inner">
                     <div className="flex flex-col">
                         <span className="text-[10px] font-black uppercase text-blue-400 tracking-widest">Current Receipt</span>
                         <span className="text-2xl font-black font-mono tracking-tighter text-blue-400 drop-shadow-[0_0_8px_rgba(59,130,246,0.3)]">
-                            + ${payment.amount.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                            + ${(payment.amount || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}
                         </span>
                     </div>
                     <Receipt className="h-8 w-8 text-white opacity-10" />
@@ -369,9 +369,9 @@ export default function PaymentViewPage() {
                     <span className="text-sm font-bold italic">New Remaining Balance</span>
                     <span className={cn(
                         "text-2xl font-black font-mono tracking-tighter",
-                        payment.invoice?.balance === 0 ? "text-emerald-400" : "text-white"
+                        (payment.invoice?.balance ?? 0) === 0 ? "text-emerald-400" : "text-white"
                     )}>
-                       ${payment.invoice?.balance.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                       ${(payment.invoice?.balance ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}
                     </span>
                   </div>
                </CardContent>

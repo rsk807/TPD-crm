@@ -87,31 +87,37 @@ export class ExpenseController extends BaseController {
   });
 
   approve = this.handleRequest(async (req: any) => {
-    const expense = await prisma.expense.update({
-      where: { id: req.params.id },
-      data: {
-        status: 'approved',
-        approvedBy: req.user.id,
-        approvalDate: new Date()
-      }
+    return await prisma.$transaction(async (tx) => {
+      const existing = await tx.expense.findUnique({ where: { id: req.params.id } });
+      if (!existing) throw new Error("Expense not found");
+      if (existing.status === 'approved') return existing;
+
+      const expense = await tx.expense.update({
+        where: { id: req.params.id },
+        data: {
+          status: 'approved',
+          approvedBy: req.user?.id || null,
+          approvalDate: new Date()
+        }
+      });
+
+      // Create ledger entry upon approval
+      const lastEntry = await tx.ledgerEntry.findFirst({ orderBy: { date: 'desc' } });
+      const balance = (lastEntry?.balance || 0) - expense.amount;
+
+      await tx.ledgerEntry.create({
+        data: {
+          date: expense.date,
+          description: `Expense approved: ${expense.description || expense.merchant || 'No description'}`,
+          type: 'expense',
+          debit: expense.amount,
+          balance,
+          reference: expense.id
+        }
+      });
+
+      return expense;
     });
-
-    // Create ledger entry upon approval
-    const lastEntry = await prisma.ledgerEntry.findFirst({ orderBy: { date: 'desc' } });
-    const balance = (lastEntry?.balance || 0) - expense.amount;
-
-    await prisma.ledgerEntry.create({
-      data: {
-        date: expense.date,
-        description: `Expense approved: ${expense.description || expense.merchant || 'No description'}`,
-        type: 'expense',
-        debit: expense.amount,
-        balance,
-        reference: expense.id
-      }
-    });
-
-    return expense;
   });
 
   reject = this.handleRequest(async (req: any) => {

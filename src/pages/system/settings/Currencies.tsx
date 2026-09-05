@@ -310,7 +310,7 @@ export default function CurrenciesPage() {
                 type="number"
                 step="0.0001"
                 value={formData.rate}
-                onChange={e => setFormData({ ...formData, rate: parseFloat(e.target.value) })}
+                onChange={e => setFormData({ ...formData, rate: parseFloat(e.target.value) || 0 })}
                 className="rounded-xl bg-slate-50 border-none h-11 font-mono font-bold"
               />
             </div>

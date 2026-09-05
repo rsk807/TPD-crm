@@ -15,7 +15,9 @@ router.post('/categories', checkAnyPermission(['product.create', 'product.manage
 router.put('/categories/:id', canEditProduct, controller.updateCategory);
 router.delete('/categories/:id', checkAnyPermission(['product.delete', 'product.manage']), controller.deleteCategory);
 router.post('/adjust-stock', checkPermissions(['stock.manage']), controller.adjustStock);
+router.post('/products/adjust', checkPermissions(['stock.manage']), controller.adjustStock);
 router.get('/movements', checkPermissions(['stock.view']), controller.movementHistory);
+router.get('/stock', checkPermissions(['stock.view']), controller.list);
 router.get('/products', checkPermissions(['product.view']), controller.list);
 router.get('/products/:id', checkPermissions(['product.view']), controller.get);
 router.post('/products', checkPermissions(['product.create']), controller.create);

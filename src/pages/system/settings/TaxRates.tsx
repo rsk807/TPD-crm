@@ -236,9 +236,9 @@ export default function TaxRatesPage() {
                <Label className="text-[10px] uppercase font-bold text-slate-400 ml-1">Percentage Rate (%)</Label>
                <Input 
                  type="number"
-                 step="0.1"
+                 step="0.01"
                  value={formData.rate}
-                 onChange={e => setFormData({ ...formData, rate: parseFloat(e.target.value) })}
+                 onChange={e => setFormData({ ...formData, rate: parseFloat(e.target.value) || 0 })}
                  className="rounded-xl bg-slate-50 border-none h-11 font-mono font-bold"
                />
              </div>

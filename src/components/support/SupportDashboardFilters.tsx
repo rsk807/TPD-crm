@@ -17,6 +17,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
+import { api } from "@/lib/api";
 
 interface SupportDashboardFiltersProps {
   filters: {
@@ -39,29 +40,28 @@ export function SupportDashboardFilters({
   const [categories, setCategories] = React.useState<any[]>([]);
 
   React.useEffect(() => {
-    const saved = localStorage.getItem("support_categories");
-    let activeCategories: any[] = [];
-
-    if (saved) {
+    let isMounted = true;
+    const fetchCats = async () => {
       try {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) {
-          activeCategories = parsed.filter((c: any) => c.active);
+        const res = await api.get('/categories?type=support');
+        if (isMounted && res.success && Array.isArray(res.data) && res.data.length > 0) {
+          setCategories(res.data.filter((c: any) => c.isActive !== false));
+          return;
         }
-      } catch (e) {
-        console.error("Failed to parse categories", e);
+      } catch (err) {
+        console.error("Failed to load categories", err);
       }
-    }
-
-    // Fallback if empty
-    if (activeCategories.length === 0) {
-      activeCategories = [
-        { id: "cat_1", name: "Technical Support", active: true },
-        { id: "cat_2", name: "Billing & Finance", active: true },
-      ];
-    }
-    
-    setCategories(activeCategories);
+      if (isMounted) {
+        setCategories([
+          { id: "cat_1", name: "Technical Support" },
+          { id: "cat_2", name: "Billing & Finance" },
+          { id: "cat_3", name: "Product Training" },
+          { id: "cat_4", name: "General Inquiry" },
+        ]);
+      }
+    };
+    fetchCats();
+    return () => { isMounted = false; };
   }, []);
 
   return (

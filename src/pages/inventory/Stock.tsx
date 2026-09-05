@@ -90,9 +90,12 @@ export default function StockPage() {
       const params: any = {};
       if (searchTerm) params.search = searchTerm;
 
+      const moveParams: any = { limit: 50 };
+      if (searchTerm) moveParams.search = searchTerm;
+
       const [prodRes, moveRes] = await Promise.all([
         api.get("/inventory/products", params),
-        api.get("/inventory/movements", { limit: 10 })
+        api.get("/inventory/movements", moveParams)
       ]);
       
       setProducts(prodRes.data || []);
@@ -195,7 +198,7 @@ export default function StockPage() {
             </Button>
           )}
           {can('product.create') && (
-            <Button onClick={() => navigate('/inventory/products')} className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold h-11 px-6 rounded-xl shadow-premium gap-2 tracking-widest uppercase text-[10px] italic">
+            <Button onClick={() => handleOpenMovement()} className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold h-11 px-6 rounded-xl shadow-premium gap-2 tracking-widest uppercase text-[10px] italic">
               <Plus className="h-4 w-4" />
                Stock Entries
             </Button>
@@ -286,12 +289,15 @@ export default function StockPage() {
                    </td>
                    <td className="px-6 py-5 text-right">
                       <div className="flex items-center justify-end gap-2">
-                        {can('stock.manage') && p.status !== "In Stock" && (
+                        {can('stock.manage') && (
                             <Button 
                               onClick={() => handleOpenMovement(p)}
-                              className="h-8 px-3 text-[9px] font-black uppercase tracking-wider bg-amber-500 hover:bg-amber-600 text-white rounded-lg italic"
+                              className={cn(
+                                "h-8 px-3 text-[9px] font-black uppercase tracking-wider text-white rounded-lg italic",
+                                p.status !== "In Stock" ? "bg-amber-500 hover:bg-amber-600" : "bg-blue-600 hover:bg-blue-700"
+                              )}
                             >
-                                Restock
+                                {p.status !== "In Stock" ? "Restock" : "Adjust"}
                             </Button>
                         )}
                         <Button variant="ghost" size="icon" onClick={() => navigate(`/inventory/products/${p.id}`)} className="h-8 w-8 text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-600/10 rounded-xl">

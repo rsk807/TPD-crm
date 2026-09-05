@@ -214,7 +214,7 @@ export default function PurchaseOrderCreatePage() {
       const product = products.find(p => p.id === value);
       if (product) {
         item.productName = product.name;
-        item.unitPrice = product.unitPrice;
+        item.unitPrice = product.costPrice ?? product.unitPrice ?? 0;
         item.description = product.description || "";
       }
     }
@@ -253,16 +253,6 @@ export default function PurchaseOrderCreatePage() {
         const response = await api.post("/purchase/orders", payload);
         toast.success("Purchase Order created");
 
-        // Sync with localStorage for Reports
-        const savedPOs = JSON.parse(localStorage.getItem("purchase_orders") || "[]");
-        const newPO = response.data;
-        const updatedPOs = [newPO, ...savedPOs];
-        localStorage.setItem("purchase_orders", JSON.stringify(updatedPOs));
-
-        // Dispatch update event
-        window.dispatchEvent(new Event("purchase-data-updated"));
-        window.dispatchEvent(new Event("purchase-reports-updated"));
-
         if (response.data && response.data.id) {
           navigate(`/purchase/orders/${response.data.id}`);
         } else {
@@ -270,14 +260,6 @@ export default function PurchaseOrderCreatePage() {
         }
         return;
       }
-
-      // If Edit, we also want to sync if possible
-      const savedPOs = JSON.parse(localStorage.getItem("purchase_orders") || "[]");
-      const updatedPOs = savedPOs.map((po: any) => po.id === id ? { ...po, ...payload } : po);
-      localStorage.setItem("purchase_orders", JSON.stringify(updatedPOs));
-      
-      window.dispatchEvent(new Event("purchase-data-updated"));
-      window.dispatchEvent(new Event("purchase-reports-updated"));
       
       navigate("/purchase/orders");
 

@@ -264,7 +264,7 @@ export default function PurchaseDashboard() {
             <Button 
               variant="outline" 
               size="sm" 
-              onClick={() => navigate("/purchase/bills/payments")}
+              onClick={() => navigate("/purchase/bills")}
               className="h-8 text-[10px] uppercase font-bold text-red-600 border-red-200 bg-white hover:bg-red-50 dark:bg-transparent dark:border-red-500/30 shadow-none shrink-0"
             >
               Resolve Now
@@ -521,7 +521,7 @@ export default function PurchaseDashboard() {
             <Button 
               variant="ghost" 
               size="sm" 
-              onClick={() => navigate("/purchase/bills/payments")}
+              onClick={() => navigate("/purchase/bills")}
               className="h-8 text-[11px] font-bold text-red-600 hover:bg-red-50 italic"
             >
               Process Payments

@@ -146,12 +146,7 @@ async function startServer() {
   app.use("/api", apiRateLimiter);
 
   // API Routes
-  console.log('API Router Status:', typeof apiRoutes === 'function' ? 'Valid' : 'Invalid (' + typeof apiRoutes + ')');
-  
-  app.use("/api", (req, res, next) => {
-    console.log(`[${new Date().toISOString()}] API Request: ${req.method} ${req.url}`);
-    next();
-  }, apiRoutes);
+  app.use("/api", apiRoutes);
 
   // Specific 404 for API routes to prevent HTML fallback
   app.use("/api/*", (req, res) => {

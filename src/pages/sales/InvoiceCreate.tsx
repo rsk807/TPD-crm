@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { 
   ArrowLeft, 
   Save, 
@@ -38,6 +38,8 @@ export function InvoiceCreatePage() {
   const navigate = useNavigate();
   const { id } = useParams();
   const isEdit = !!id;
+  const [searchParams] = useSearchParams();
+  const queryOrderId = searchParams.get("orderId");
   const [loading, setLoading] = useState(false);
   const [fetching, setFetching] = useState(isEdit);
   const [customers, setCustomers] = useState<any[]>([]);
@@ -46,6 +48,33 @@ export function InvoiceCreatePage() {
   const [items, setItems] = useState<any[]>([
     { id: Date.now(), description: "", quantity: 1, price: 0, total: 0, tax: 0, discount: 0 }
   ]);
+
+
+  const applyOrderData = (order: any) => {
+    if (!order) return;
+    setFormData(prev => ({
+      ...prev,
+      orderId: order.id,
+      customerId: order.customerId || prev.customerId,
+      customerName: order.customerName || prev.customerName,
+      discountType: order.discountType || prev.discountType,
+      discountValue: order.discountValue || prev.discountValue,
+      terms: order.terms || prev.terms,
+      notes: order.notes || prev.notes
+    }));
+
+    if (Array.isArray(order.items) && order.items.length > 0) {
+      setItems(order.items.map((i: any) => ({
+        id: i.id || Date.now() + Math.random(),
+        description: i.description || "",
+        quantity: Number(i.quantity) || 1,
+        price: Number(i.unitPrice ?? i.price) || 0,
+        total: (Number(i.quantity) || 1) * (Number(i.unitPrice ?? i.price) || 0),
+        tax: Number(i.taxPercent ?? i.tax) || 0,
+        discount: Number(i.discount) || 0
+      })));
+    }
+  };
 
   const [formData, setFormData] = useState({
     number: "",
@@ -103,6 +132,21 @@ export function InvoiceCreatePage() {
         } else {
           const numRes = await api.get('/system/number-series/next/invoice');
           if (numRes.success) setFormData(prev => ({ ...prev, number: numRes.data }));
+        if (!isEdit && queryOrderId) {
+          const matchedOrder = (orderRes.data?.items || []).find((o: any) => o.id === queryOrderId);
+          if (matchedOrder) {
+            applyOrderData(matchedOrder);
+          } else {
+            try {
+              const singleOrderRes = await api.get(`/orders/${queryOrderId}`);
+              if (singleOrderRes.success && singleOrderRes.data) {
+                applyOrderData(singleOrderRes.data);
+              }
+            } catch (err) {
+              console.error("Failed to load linked order", err);
+            }
+          }
+        }
         }
       } catch (error) {
         console.error("Failed to load required data");
@@ -178,22 +222,6 @@ export function InvoiceCreatePage() {
 
       if (response.success) {
         toast.success(isEdit ? "Invoice updated" : "Invoice created");
-        
-        // Manual Sync with localStorage for Reports
-        const savedInvoices = JSON.parse(localStorage.getItem("sales_invoices") || "[]");
-        const newInvoice = response.data;
-        let updatedInvoices;
-        if (isEdit) {
-          updatedInvoices = savedInvoices.map((inv: any) => inv.id === id ? newInvoice : inv);
-        } else {
-          updatedInvoices = [newInvoice, ...savedInvoices];
-        }
-        localStorage.setItem("sales_invoices", JSON.stringify(updatedInvoices));
-        
-        // Notify reports
-        window.dispatchEvent(new Event("sales-reports-updated"));
-        window.dispatchEvent(new Event("sales-data-updated"));
-        
         navigate('/sales/invoices');
       }
     } catch (error) {
@@ -280,7 +308,18 @@ export function InvoiceCreatePage() {
                  </div>
                  <div className="space-y-2">
                    <Label className="text-[10px] font-black uppercase text-slate-400 tracking-widest ml-1">Linked Sales Order</Label>
-                   <Select value={formData.orderId} onValueChange={(val) => setFormData({ ...formData, orderId: val })}>
+                   <Select value={formData.orderId} onValueChange={(val) => {
+                      if (val === 'none') {
+                        setFormData(prev => ({ ...prev, orderId: 'none' }));
+                      } else {
+                        const selectedOrder = orders.find(o => o.id === val);
+                        if (selectedOrder) {
+                          applyOrderData(selectedOrder);
+                        } else {
+                          setFormData(prev => ({ ...prev, orderId: val }));
+                        }
+                      }
+                    }}>
                      <SelectTrigger className="h-12 rounded-xl border-slate-200 dark:bg-slate-900 dark:border-slate-800">
                        <SelectValue placeholder="None" />
                      </SelectTrigger>

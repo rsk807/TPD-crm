@@ -58,9 +58,28 @@ export class VendorsController extends BaseController {
   });
 
   create = this.handleRequest(async (req: Request) => {
-    const { id, ...data } = req.body;
+    const { 
+      name, contactPerson, email, phone, website, taxNumber, currency, 
+      paymentTerms, billingAddressLine1, billingAddressLine2, city, state, country, postcode, status 
+    } = req.body;
     const vendor = await prisma.vendor.create({
-      data
+      data: {
+        name,
+        contactPerson,
+        email,
+        phone,
+        website,
+        taxNumber,
+        currency: currency || 'USD',
+        paymentTerms: paymentTerms !== undefined ? Number(paymentTerms) : 30,
+        billingAddressLine1,
+        billingAddressLine2,
+        city,
+        state,
+        country,
+        postcode,
+        status: status || 'Active'
+      }
     });
     
     // Log activity

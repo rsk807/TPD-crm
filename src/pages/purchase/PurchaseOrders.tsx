@@ -95,11 +95,6 @@ export default function PurchaseOrdersPage() {
       
       const response = await api.get(`/purchase/orders?${params.toString()}`);
       setPos(response.data);
-      
-      // Sync with localStorage for Reports
-      if (response.data && response.data.length > 0) {
-        localStorage.setItem("purchase_orders", JSON.stringify(response.data));
-      }
     } catch (error) {
       console.error("Fetch POs error:", error);
       toast.error("Failed to load Purchase Orders");
@@ -328,18 +323,6 @@ export default function PurchaseOrdersPage() {
           />
           <div className="hidden">
          </div>
-
-         {/* Pagination Footer */}
-         <div className="bg-slate-50/50 dark:bg-slate-800/50 px-6 py-4 border-t border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-4">
-            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest italic decoration-indigo-500/10 underline underline-offset-4 font-mono">
-              Showing {pos.length} Orders
-            </span>
-            <div className="flex gap-1">
-               <Button variant="ghost" size="icon" className="h-8 w-8 rounded-xl text-slate-400 disabled:opacity-30"><ChevronRight className="h-4 w-4 rotate-180" /></Button>
-               <Button variant="ghost" className="h-8 min-w-[32px] rounded-xl font-bold text-[10px] bg-indigo-600 text-white shadow-premium">1</Button>
-               <Button variant="ghost" size="icon" className="h-8 w-8 rounded-xl text-slate-400"><ChevronRight className="h-4 w-4" /></Button>
-            </div>
-         </div>
       </Card>
 
       {/* Confirm Delete Dialog */}
@@ -347,7 +330,7 @@ export default function PurchaseOrdersPage() {
         open={!!poToDelete}
         onOpenChange={(open) => !open && setPoToDelete(null)}
         title="Delete Purchase Order"
-        description={`Are you sure you want to permanently delete purchase order "${poToDelete?.poNumber || poToDelete?.orderNumber || 'this PO'}"?`}
+        description={`Are you sure you want to permanently delete purchase order "${poToDelete?.number || poToDelete?.poNumber || 'this PO'}"?`}
         confirmText="Delete Purchase Order"
         variant="destructive"
         onConfirm={executeDelete}

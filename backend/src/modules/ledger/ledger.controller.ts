@@ -15,18 +15,33 @@ export class LedgerController extends BaseController {
       if (endDate) where.date.lte = new Date(endDate as string);
     }
 
-    const [items, total] = await Promise.all([
+    const [items, total, aggregate] = await Promise.all([
       prisma.ledgerEntry.findMany({
         where,
         orderBy: { date: 'desc' },
         skip,
         take: Number(limit)
       }),
-      prisma.ledgerEntry.count({ where })
+      prisma.ledgerEntry.count({ where }),
+      prisma.ledgerEntry.aggregate({
+        where,
+        _sum: {
+          credit: true,
+          debit: true
+        }
+      })
     ]);
+
+    const totalCredit = aggregate._sum.credit || 0;
+    const totalDebit = aggregate._sum.debit || 0;
 
     return {
       items,
+      summary: {
+        totalCredit,
+        totalDebit,
+        netCashFlow: totalCredit - totalDebit
+      },
       pagination: {
         total,
         page: Number(page),

@@ -670,8 +670,8 @@ export default function TicketDetailPage() {
                 <div className="flex items-center justify-between">
                   <span className="text-[10px] font-black uppercase tracking-widest text-slate-400 italic">Account Reference</span>
                   <Badge variant="ghost" className="text-blue-600 p-0 hover:bg-transparent">
-                      <Link to={`/crm/customers/${ticket.customerId}`} className="flex items-center gap-1">
-                        View Profile <ChevronRight className="h-3 w-3" />
+                      <Link to="/crm/customers" className="flex items-center gap-1">
+                        View Customers <ChevronRight className="h-3 w-3" />
                       </Link>
                   </Badge>
                 </div>

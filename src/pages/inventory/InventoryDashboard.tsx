@@ -258,54 +258,54 @@ export default function InventoryDashboard() {
           
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:flex lg:flex-row flex-1 items-center gap-2">
             <Select 
-                value={filters.warehouseId} 
-                onValueChange={(v) => setFilters(p => ({ ...p, warehouseId: v }))}
+                value={filters.warehouseId || "all"} 
+                onValueChange={(v) => setFilters(p => ({ ...p, warehouseId: v === "all" ? "" : v }))}
             >
                 <SelectTrigger className="flex-1 lg:w-[150px] h-9 text-[11px] font-bold italic bg-slate-50 dark:bg-slate-800/50 border-slate-100 dark:border-slate-800 rounded-lg">
                     <SelectValue placeholder="All Warehouses" />
                 </SelectTrigger>
                 <SelectContent>
-                    <SelectItem value="">All Warehouses</SelectItem>
+                    <SelectItem value="all">All Warehouses</SelectItem>
                     {warehouses.map(w => <SelectItem key={w.id} value={w.id}>{w.name}</SelectItem>)}
                 </SelectContent>
             </Select>
 
             <Select 
-                value={filters.categoryId} 
-                onValueChange={(v) => setFilters(p => ({ ...p, categoryId: v }))}
+                value={filters.categoryId || "all"} 
+                onValueChange={(v) => setFilters(p => ({ ...p, categoryId: v === "all" ? "" : v }))}
             >
                 <SelectTrigger className="flex-1 lg:w-[150px] h-9 text-[11px] font-bold italic bg-slate-50 dark:bg-slate-800/50 border-slate-100 dark:border-slate-800 rounded-lg">
                     <SelectValue placeholder="All Categories" />
                 </SelectTrigger>
                 <SelectContent>
-                    <SelectItem value="">All Categories</SelectItem>
+                    <SelectItem value="all">All Categories</SelectItem>
                     {categories.map(c => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
                 </SelectContent>
             </Select>
 
             <Select 
-                value={filters.vendorId} 
-                onValueChange={(v) => setFilters(p => ({ ...p, vendorId: v }))}
+                value={filters.vendorId || "all"} 
+                onValueChange={(v) => setFilters(p => ({ ...p, vendorId: v === "all" ? "" : v }))}
             >
                 <SelectTrigger className="flex-1 lg:w-[150px] h-9 text-[11px] font-bold italic bg-slate-50 dark:bg-slate-800/50 border-slate-100 dark:border-slate-800 rounded-lg">
                     <SelectValue placeholder="All Vendors" />
                 </SelectTrigger>
                 <SelectContent>
-                    <SelectItem value="">All Vendors</SelectItem>
+                    <SelectItem value="all">All Vendors</SelectItem>
                     {vendors.map(v => <SelectItem key={v.id} value={v.id}>{v.name}</SelectItem>)}
                 </SelectContent>
             </Select>
 
             <Select 
-                value={filters.dateRange} 
-                onValueChange={(v) => setFilters(p => ({ ...p, dateRange: v }))}
+                value={filters.dateRange || "all"} 
+                onValueChange={(v) => setFilters(p => ({ ...p, dateRange: v === "all" ? "" : v }))}
             >
                 <SelectTrigger className="flex-1 lg:w-[160px] h-9 text-[11px] font-bold italic bg-slate-50 dark:bg-slate-800/50 border-slate-100 dark:border-slate-800 rounded-lg">
                     <Calendar className="h-3 w-3 mr-2 text-slate-400" />
                     <SelectValue placeholder="All Date Ranges" />
                 </SelectTrigger>
                 <SelectContent>
-                    <SelectItem value="">All Date Ranges</SelectItem>
+                    <SelectItem value="all">All Date Ranges</SelectItem>
                     <SelectItem value="today">Today</SelectItem>
                     <SelectItem value="week">This Week</SelectItem>
                     <SelectItem value="month">This Month</SelectItem>
@@ -314,14 +314,14 @@ export default function InventoryDashboard() {
             </Select>
 
             <Select 
-                value={filters.status} 
-                onValueChange={(v) => setFilters(p => ({ ...p, status: v }))}
+                value={filters.status || "all"} 
+                onValueChange={(v) => setFilters(p => ({ ...p, status: v === "all" ? "" : v }))}
             >
                 <SelectTrigger className="flex-1 lg:w-[140px] h-9 text-[11px] font-bold italic bg-slate-50 dark:bg-slate-800/50 border-slate-100 dark:border-slate-800 rounded-lg">
                     <SelectValue placeholder="All Statuses" />
                 </SelectTrigger>
                 <SelectContent>
-                    <SelectItem value="">All Statuses</SelectItem>
+                    <SelectItem value="all">All Statuses</SelectItem>
                     <SelectItem value="In Stock">In Stock</SelectItem>
                     <SelectItem value="Low Stock">Low Stock</SelectItem>
                     <SelectItem value="Out of Stock">Out of Stock</SelectItem>
@@ -468,10 +468,10 @@ export default function InventoryDashboard() {
                <AlertTriangle className="h-4 w-4 text-amber-500" />
                Low Stock Alerts
              </h2>
-             <Button 
+              <Button 
                 variant="ghost" 
                 size="sm" 
-                onClick={() => navigate('/purchase/create')}
+                onClick={() => navigate('/purchase/orders/new')}
                 className="h-8 text-[11px] font-bold text-amber-600 hover:bg-amber-50 italic"
             >
                 Create PO
@@ -509,7 +509,14 @@ export default function InventoryDashboard() {
                <Activity className="h-4 w-4 text-blue-500" />
                Recent Stock Movements
              </h2>
-             <Button variant="ghost" size="sm" className="h-8 text-[11px] font-bold text-blue-600 hover:bg-blue-50 italic">Full Log</Button>
+             <Button 
+               variant="ghost" 
+               size="sm" 
+               onClick={() => navigate('/inventory/stock')}
+               className="h-8 text-[11px] font-bold text-blue-600 hover:bg-blue-50 italic"
+             >
+               Full Log
+             </Button>
            </div>
            <div className="divide-y divide-slate-50 dark:divide-white/5">
              {stats?.recentMovements?.map((move: any, idx: number) => (

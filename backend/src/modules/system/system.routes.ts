@@ -39,7 +39,7 @@ router.delete('/email-templates/:id', canManage, settingsController.deleteEmailT
 // Number Series — reading the next number is part of creating documents,
 // so any authenticated user with a create right may pull one.
 router.get('/number-series', canView, settingsController.getNumberSeries);
-router.get('/number-series/next/:key', canView, settingsController.getNextNumber);
+router.get('/number-series/next/:key', settingsController.getNextNumber);
 router.put('/number-series/:id', canManage, settingsController.updateNumberSeries);
 
 // Modules

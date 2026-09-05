@@ -1,0 +1,10 @@
+node_modules
+dist
+.git
+backups
+*.log
+logs
+.env
+.env.local
+.env.production
+local_postgres

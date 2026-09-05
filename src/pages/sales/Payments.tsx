@@ -22,7 +22,8 @@ import {
   Clock,
   Loader2,
   AlertCircle,
-  Undo2
+  Undo2,
+  DollarSign
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { usePermission } from "@/lib/AuthContext";
@@ -52,6 +53,7 @@ import { format } from "date-fns";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { ColumnVisibilityDropdown } from "@/components/shared/ColumnVisibilityDropdown";
+import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 
 const METHOD_ICONS: Record<string, any> = {
   "Bank Transfer": Building2,
@@ -63,8 +65,6 @@ const METHOD_ICONS: Record<string, any> = {
   "UPI": CreditCard,
 };
 
-import { DollarSign } from "lucide-react";
-
 export default function PaymentsPage() {
   const navigate = useNavigate();
   const { can } = usePermission();
@@ -75,6 +75,8 @@ export default function PaymentsPage() {
   const [filterStatus, setFilterStatus] = useState("all");
   const [page, setPage] = useState(1);
   const [totalItems, setTotalItems] = useState(0);
+  const [paymentToDelete, setPaymentToDelete] = useState<any>(null);
+  const [deleteLoading, setDeleteLoading] = useState(false);
   const itemsPerPage = 10;
 
   const [visibleColumns, setVisibleColumns] = useState<Record<string, boolean>>({
@@ -99,9 +101,10 @@ export default function PaymentsPage() {
     setLoading(true);
     try {
       const response = await api.get(`/payments?page=${page}&limit=${itemsPerPage}&search=${searchTerm}&status=${filterStatus === 'all' ? '' : filterStatus}`);
-      if (response.success) {
-        setPayments(response.data.items);
-        setTotalItems(response.data.total);
+      if (response.success && response.data) {
+        setPayments(response.data.items || []);
+        const total = response.data.pagination?.total ?? response.data.total ?? (Array.isArray(response.data.items) ? response.data.items.length : 0);
+        setTotalItems(Number(total) || 0);
       }
       
       const statsRes = await api.get('/payments/stats');
@@ -133,6 +136,25 @@ export default function PaymentsPage() {
       }
     } catch (error) {
       toast.error("Failed to generate export");
+    }
+  };
+
+  const handleDeletePayment = async () => {
+    if (!paymentToDelete) return;
+    setDeleteLoading(true);
+    try {
+      const res = await api.delete(`/payments/${paymentToDelete.id}`);
+      if (res.success) {
+        toast.success("Payment record deleted successfully");
+        setPaymentToDelete(null);
+        fetchPayments();
+      } else {
+        toast.error(res.message || "Failed to delete payment");
+      }
+    } catch (err) {
+      toast.error("Failed to delete payment");
+    } finally {
+      setDeleteLoading(false);
     }
   };
 
@@ -239,14 +261,12 @@ export default function PaymentsPage() {
         </div>
         <div className="flex items-center gap-2 w-full md:w-auto">
            <Sheet>
-              <SheetTrigger
-                render={
-                  <Button variant="outline" className="h-11 flex-1 md:flex-none border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 rounded-xl px-4 gap-2 font-bold dark:text-slate-300">
-                    <Filter className="h-4 w-4 text-slate-400" />
-                    Advance Filter
-                  </Button>
-                }
-              />
+              <SheetTrigger asChild>
+                <Button variant="outline" className="h-11 flex-1 md:flex-none border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 rounded-xl px-4 gap-2 font-bold dark:text-slate-300">
+                  <Filter className="h-4 w-4 text-slate-400" />
+                  Advance Filter
+                </Button>
+              </SheetTrigger>
               <SheetContent className="dark:bg-slate-900 dark:border-slate-700">
                  <SheetHeader>
                     <SheetTitle>Filter Payments</SheetTitle>
@@ -405,7 +425,7 @@ export default function PaymentsPage() {
                                     >
                                        <Eye className="h-4 w-4" />
                                     </Button>
-                                    <Button variant="ghost" size="icon" className="h-8 w-8 text-slate-400 hover:text-slate-900 dark:hover:text-white dark:hover:bg-white/10 rounded-lg">
+                                    <Button variant="ghost" size="icon" onClick={() => window.print()} title="Print Receipt" className="h-8 w-8 text-slate-400 hover:text-slate-900 dark:hover:text-white dark:hover:bg-white/10 rounded-lg">
                                        <Printer className="h-3.5 w-3.5" />
                                     </Button>
                                     <DropdownMenu>
@@ -418,13 +438,13 @@ export default function PaymentsPage() {
                                           <DropdownMenuItem className="rounded-xl py-2.5 cursor-pointer text-xs font-bold gap-3" onClick={() => navigate(`/sales/payments/${p.id}`)}>
                                              <Receipt className="h-4 w-4 text-blue-500" /> View Details
                                           </DropdownMenuItem>
-                                          <DropdownMenuItem className="rounded-xl py-2.5 cursor-pointer text-xs font-bold gap-3">
+                                          <DropdownMenuItem className="rounded-xl py-2.5 cursor-pointer text-xs font-bold gap-3" onClick={() => window.print()}>
                                              <Download className="h-4 w-4 text-slate-400" /> Download PDF
                                           </DropdownMenuItem>
                                           {can('payment.delete') && (
                                              <>
                                                 <div className="h-px bg-slate-100 dark:bg-slate-800/50 my-1" />
-                                                <DropdownMenuItem className="rounded-xl py-2.5 cursor-pointer text-xs font-bold gap-3 text-red-500">
+                                                <DropdownMenuItem className="rounded-xl py-2.5 cursor-pointer text-xs font-bold gap-3 text-red-500" onClick={() => setPaymentToDelete(p)}>
                                                    <Trash2 className="h-4 w-4" /> Delete Record
                                                 </DropdownMenuItem>
                                              </>
@@ -487,6 +507,18 @@ export default function PaymentsPage() {
             </div>
          )}
       </Card>
+
+      {/* Confirm Delete Dialog */}
+      <ConfirmDialog
+        open={!!paymentToDelete}
+        onOpenChange={(open) => !open && setPaymentToDelete(null)}
+        title="Delete Payment Record"
+        description={`Are you sure you want to permanently delete payment record "${paymentToDelete?.receiptNumber || paymentToDelete?.number || 'this payment'}"? This action cannot be undone.`}
+        confirmText="Delete Payment"
+        variant="destructive"
+        onConfirm={handleDeletePayment}
+        loading={deleteLoading}
+      />
     </div>
   );
 }

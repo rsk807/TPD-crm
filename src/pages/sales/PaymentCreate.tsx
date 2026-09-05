@@ -29,9 +29,7 @@ import {
   SelectValue 
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
-import { getStorageData } from "@/lib/safe-storage";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { format } from "date-fns";
@@ -128,22 +126,6 @@ export default function PaymentCreatePage() {
         };
       const res = await api.post('/payments', payload);
       if (res.success) {
-        // Sync with localStorage for Ledger
-        const savedPayments = getStorageData<any>("sales_payments");
-        const customer = customers.find(c => c.id === formData.customerId);
-        const invoice = invoices.find(i => i.id === formData.invoiceId);
-        
-        const newPayment = {
-          ...payload,
-          id: res.data?.id || `PAY-${Date.now()}`,
-          customerName: customer?.name || "Unknown Customer",
-          invoiceNumber: invoice?.number || "Unknown Invoice",
-          receiptNumber: res.data?.receiptNumber || `RCP-${Date.now()}`,
-          createdAt: new Date().toISOString()
-        };
-
-        localStorage.setItem("sales_payments", JSON.stringify([newPayment, ...savedPayments]));
-        
         // Notify modules
         window.dispatchEvent(new Event("ledger-updated"));
         window.dispatchEvent(new Event("sales-reports-updated"));

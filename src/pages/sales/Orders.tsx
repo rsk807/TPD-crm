@@ -119,13 +119,6 @@ export default function OrdersPage() {
     fetchOrders();
   }, [fetchOrders]);
 
-  // Sync with localStorage for Reports
-  useEffect(() => {
-    if (orders.length > 0) {
-      localStorage.setItem("sales_orders", JSON.stringify(orders));
-    }
-  }, [orders]);
-
   const toggleColumn = (key: string) => {
     setVisibleColumns(prev => 
       prev.includes(key) ? prev.filter(k => k !== key) : [...prev, key]
@@ -457,76 +450,6 @@ export default function OrdersPage() {
               </Button>
            </div>
          )}
-
-         {/* Pagination */}
-         <div className="mt-auto bg-slate-50/50 dark:bg-slate-800/50 p-4 border-t border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-4">
-            <div className="flex items-center gap-2">
-              <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest italic">
-                Showing {Math.min(orders.length, pagination.limit)} of {pagination.total} results
-              </span>
-              <Select 
-                value={String(pagination.limit)} 
-                onValueChange={(val) => setPagination(p => ({ ...p, limit: Number(val), page: 1 }))}
-              >
-                <SelectTrigger className="h-7 w-20 text-[9px] font-black rounded-lg bg-white dark:bg-slate-800/50 border-slate-200 dark:border-slate-700 uppercase tracking-widest italic">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent className="dark:bg-[#1C1F26] border-white/10">
-                   {[10, 20, 50, 100].map(v => (
-                     <SelectItem key={v} value={String(v)} className="text-[10px] font-bold uppercase tracking-widest italic">{v} rows</SelectItem>
-                   ))}
-                </SelectContent>
-              </Select>
-            </div>
-            
-            <div className="flex items-center gap-1">
-               <Button 
-                 variant="ghost" 
-                 size="icon" 
-                 disabled={pagination.page === 1}
-                 onClick={() => setPagination(p => ({ ...p, page: p.page - 1 }))}
-                 className="h-8 w-8 rounded-xl text-slate-400 hover:bg-slate-100 dark:hover:bg-white/10 disabled:opacity-30"
-               >
-                 <ChevronRight className="h-4 w-4 rotate-180" />
-               </Button>
-               
-               {Array.from({ length: pagination.pages }, (_, i) => i + 1).map((p) => {
-                 // Simple pagination logic for many pages
-                 if (pagination.pages > 5) {
-                   if (p > 3 && p < pagination.pages && Math.abs(p - pagination.page) > 1) {
-                      if (p === 4) return <span key="dots1" className="px-2 text-slate-400 font-black">...</span>;
-                      return null;
-                   }
-                 }
-                 
-                 return (
-                   <Button 
-                     key={p}
-                     variant="ghost" 
-                     onClick={() => setPagination(prev => ({ ...prev, page: p }))}
-                     className={cn(
-                       "h-8 w-8 rounded-xl font-black text-[10px] tracking-widest transition-all",
-                       pagination.page === p 
-                        ? "bg-blue-600 text-white shadow-premium scale-110" 
-                        : "text-slate-400 hover:bg-slate-100 dark:hover:bg-white/10"
-                     )}
-                   >
-                     {p}
-                   </Button>
-                 );
-               })}
-
-                <Button 
-                  variant="ghost" 
-                  size="icon" 
-                  disabled={pagination.page === pagination.pages}
-                  onClick={() => setPagination(p => ({ ...p, page: p.page + 1 }))}
-                  className="h-8 w-8 rounded-xl text-slate-400 hover:bg-slate-100 dark:hover:bg-white/10 disabled:opacity-30"
-                >
-                  <ChevronRight className="h-4 w-4" />
-                </Button>
-             </div>
-          </div>
        </Card>
 
       {/* Confirm Delete Dialog */}

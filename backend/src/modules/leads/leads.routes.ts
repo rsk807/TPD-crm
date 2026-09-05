@@ -8,32 +8,6 @@ const controller = new LeadsController();
 const followUpsController = new FollowUpsController();
 
 router.get('/', checkPermissions(['lead.view']), controller.getAll);
-router.get('/debug-routes', (req, res) => {
-  res.json({
-    success: true,
-    importRoute: true,
-    controllerLoaded: typeof controller.importLeads === 'function',
-    routes: [
-      'GET /',
-      'GET /debug-routes',
-      'POST /import',
-      'POST /bulk-assign',
-      'POST /bulk-delete',
-      'POST /bulk-status',
-      'GET /:leadId/follow-ups',
-      'POST /:leadId/follow-ups',
-      'PUT /:leadId/follow-ups/:id',
-      'PATCH /:leadId/follow-ups/:id/complete',
-      'PATCH /:leadId/follow-ups/:id/cancel',
-      'GET /:id',
-      'POST /',
-      'PUT /:id',
-      'PATCH /:id/stage',
-      'POST /:id/convert',
-      'DELETE /:id'
-    ]
-  });
-});
 router.post('/import', checkPermissions(['lead.create']), controller.importLeads);
 router.post('/bulk-assign', checkAnyPermission(['lead.assign', 'lead.update', 'lead.manage']), controller.bulkAssign);
 router.post('/bulk-delete', checkPermissions(['lead.delete']), controller.bulkDelete);

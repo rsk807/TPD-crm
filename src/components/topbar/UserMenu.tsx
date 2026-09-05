@@ -78,7 +78,7 @@ export function UserMenu() {
             <span>{t("settings")}</span>
           </DropdownMenuItem>
           <DropdownMenuItem 
-            onClick={() => navigate('/support/help')}
+            onClick={() => navigate('/system/docs')}
             className="rounded-lg py-2.5 cursor-pointer font-medium dark:text-slate-300 dark:focus:bg-white/5"
           >
             <HelpCircle className="mr-3 h-4 w-4 text-slate-400 dark:text-slate-500" />

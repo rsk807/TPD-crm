@@ -441,10 +441,8 @@ export function MarketingLeadsPage() {
   const fetchLeads = useCallback(async () => {
     try {
       const response = await api.get('/leads', { limit: 1000 });
-      console.log('GET /api/leads response:', response);
       if (response.success && response.data) {
         const items = response.data.items || (Array.isArray(response.data) ? response.data : []);
-        console.log(`Loaded ${items.length} leads from database.`);
         const mapped = items.map((l: any) => {
           const importActivity = (l.activities || []).find((a: any) => a.type === 'LEAD_IMPORTED');
           const creatorId = importActivity?.actorId || importActivity?.metadata?.importedById || l.assignedUserId || "";

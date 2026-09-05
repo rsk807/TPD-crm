@@ -39,6 +39,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
+import { api } from "@/lib/api";
 
 type Category = {
   id: string;
@@ -66,26 +67,12 @@ const SEED_DATA: Category[] = [
 const STORAGE_KEY = "support_categories";
 
 export default function SupportCategoriesPage() {
-  const [categories, setCategories] = useState<Category[]>(() => {
-    if (typeof window === 'undefined') return SEED_DATA;
-    const saved = localStorage.getItem(STORAGE_KEY);
-    if (saved) {
-      try {
-        const parsed = JSON.parse(saved);
-        return Array.isArray(parsed) && parsed.length > 0 ? parsed : SEED_DATA;
-      } catch (e) {
-        return SEED_DATA;
-      }
-    }
-    return SEED_DATA;
-  });
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingCategory, setEditingCategory] = useState<Category | null>(null);
   const [activeStatus, setActiveStatus] = useState(true);
-  
-  // Initial mount ref to skip saving on first render
-  const isFirstRender = React.useRef(true);
   
   // Column visibility state
   const [visibleColumns, setVisibleColumns] = useState({
@@ -97,14 +84,56 @@ export default function SupportCategoriesPage() {
     actions: true,
   });
 
-  // Save to localStorage whenever categories change
-  useEffect(() => {
-    if (isFirstRender.current) {
-      isFirstRender.current = false;
-      return;
+  const loadCategories = async () => {
+    setLoading(true);
+    try {
+      const res = await api.get('/categories?type=support');
+      if (res.success && Array.isArray(res.data) && res.data.length > 0) {
+        const mapped = res.data.map((c: any) => ({
+          id: c.id,
+          name: c.name,
+          description: c.description || "",
+          color: "#3b82f6",
+          slaHours: 24,
+          active: c.isActive !== false,
+          tickets: 0
+        }));
+        setCategories(mapped);
+      } else {
+        // Seed default categories into the database
+        const seedPromises = SEED_DATA.map(c => 
+          api.post('/categories', {
+            name: c.name,
+            description: c.description,
+            type: 'support',
+            isActive: c.active
+          })
+        );
+        await Promise.all(seedPromises);
+        const refetch = await api.get('/categories?type=support');
+        if (refetch.success && Array.isArray(refetch.data)) {
+          setCategories(refetch.data.map((c: any) => ({
+            id: c.id,
+            name: c.name,
+            description: c.description || "",
+            color: "#3b82f6",
+            slaHours: 24,
+            active: c.isActive !== false,
+            tickets: 0
+          })));
+        }
+      }
+    } catch (err) {
+      console.error("Failed to load support categories", err);
+      toast.error("Failed to load categories from database");
+    } finally {
+      setLoading(false);
     }
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(categories));
-  }, [categories]);
+  };
+
+  useEffect(() => {
+    loadCategories();
+  }, []);
 
   // Filter Categories
   const filteredCategories = useMemo(() => {
@@ -127,56 +156,79 @@ export default function SupportCategoriesPage() {
     setIsModalOpen(true);
   };
 
-  const handleDeleteCategory = (id: string) => {
+  const handleDeleteCategory = async (id: string) => {
     if (window.confirm("Are you sure you want to delete this category?")) {
-      setCategories(prev => prev.filter(c => c.id !== id));
-      toast.success("Category deleted successfully");
+      try {
+        const res = await api.delete(`/categories/${id}`);
+        if (res.success) {
+          toast.success("Category deleted successfully");
+          loadCategories();
+        } else {
+          toast.error(res.message || "Failed to delete category");
+        }
+      } catch (e) {
+        toast.error("Failed to delete category");
+      }
     }
   };
 
-  const handleToggleStatus = (id: string) => {
-    setCategories(prev => prev.map(c => 
-      c.id === id ? { ...c, active: !c.active } : c
-    ));
-    toast.success("Status updated");
+  const handleToggleStatus = async (id: string) => {
+    const cat = categories.find(c => c.id === id);
+    if (!cat) return;
+    try {
+      const res = await api.put(`/categories/${id}`, {
+        name: cat.name,
+        description: cat.description,
+        type: 'support',
+        isActive: !cat.active
+      });
+      if (res.success) {
+        toast.success("Status updated");
+        loadCategories();
+      }
+    } catch (e) {
+      toast.error("Failed to update status");
+    }
   };
 
-  const handleSaveCategory = (e: React.FormEvent<HTMLFormElement>) => {
+  const handleSaveCategory = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const formData = new FormData(e.currentTarget);
     
     const name = formData.get("name") as string;
     const description = formData.get("description") as string;
-    const color = formData.get("color") as string;
-    const slaHours = parseInt(formData.get("slaHours") as string) || 0;
-    const active = activeStatus;
 
     if (!name) {
       toast.error("Name is required");
       return;
     }
 
-    if (editingCategory) {
-      // Update
-      setCategories(prev => prev.map(c => 
-        c.id === editingCategory.id 
-          ? { ...c, name, description, color, slaHours, active } 
-          : c
-      ));
-      toast.success("Category updated");
-    } else {
-      // Add
-      const newCategory: Category = {
-        id: `cat_${Date.now()}`,
-        name,
-        description,
-        color,
-        slaHours,
-        active,
-        tickets: 0,
-      };
-      setCategories(prev => [newCategory, ...prev]);
-      toast.success("Category created");
+    try {
+      if (editingCategory) {
+        const res = await api.put(`/categories/${editingCategory.id}`, {
+          name,
+          description,
+          type: 'support',
+          isActive: activeStatus
+        });
+        if (res.success) {
+          toast.success("Category updated");
+          loadCategories();
+        }
+      } else {
+        const res = await api.post('/categories', {
+          name,
+          description,
+          type: 'support',
+          isActive: activeStatus
+        });
+        if (res.success) {
+          toast.success("Category created");
+          loadCategories();
+        }
+      }
+    } catch (e) {
+      toast.error("Failed to save category");
     }
 
     setIsModalOpen(false);

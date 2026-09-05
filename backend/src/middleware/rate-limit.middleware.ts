@@ -1,9 +1,7 @@
-import rateLimit from 'express-rate-limit';
-import { Request, Response } from 'express';
-import { auditLog } from '../utils/audit.js';
+import { Request } from 'express';
 
 /**
- * Health check endpoint detector for rate limiter exclusion
+ * Health check endpoint detector — used by rate limiters to skip health probes.
  */
 export const isHealthEndpoint = (req: Request): boolean => {
   const path = (req.path || '').toLowerCase();
@@ -32,25 +30,3 @@ export const isHealthEndpoint = (req: Request): boolean => {
     originalUrl === '/api/health-check'
   );
 };
-
-export const authRateLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000, // 15 minutes
-  max: process.env.NODE_ENV === 'production' ? 60 : 120, // generous limit to avoid locking out administrators
-  standardHeaders: true,
-  legacyHeaders: false,
-  skip: (req) => isHealthEndpoint(req),
-  handler: (req: Request, res: Response) => {
-    const ip = req.ip || req.socket?.remoteAddress;
-    const details = `Rate limit exceeded on ${req.method} ${req.originalUrl} from IP ${ip}`;
-    
-    // Log rate limit violation to security audit trail
-    void auditLog(null, 'ACCESS_DENIED', 'auth', details, ip);
-
-    return res.status(429).json({
-      success: false,
-      message: 'Too many authentication attempts from this IP. Please try again after 15 minutes.',
-      error: 'RATE_LIMIT_EXCEEDED'
-    });
-  }
-});
-

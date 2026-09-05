@@ -6,12 +6,13 @@ import { isHealthEndpoint } from './rate-limit.middleware.js';
 export { isHealthEndpoint };
 
 /**
- * 1. Strict Authentication Rate Limiter (Brute-force protection)
- * Limits login, registration, password changes to 15 attempts per 15 minutes.
+ * 1. Authentication Rate Limiter (Brute-force protection)
+ * Applied at the server level to /api/auth.
+ * Limits login and password-change routes to 60 attempts per 15 minutes in prod.
  */
 export const authRateLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000, // 15 minutes
-  max: process.env.NODE_ENV === 'production' ? 60 : 120, // generous limit to avoid locking out administrators
+  windowMs: 15 * 60 * 1000,
+  max: process.env.NODE_ENV === 'production' ? 60 : 120,
   standardHeaders: 'draft-7',
   legacyHeaders: false,
   skip: (req) => isHealthEndpoint(req),
@@ -24,7 +25,7 @@ export const authRateLimiter = rateLimit({
 
 /**
  * 2. General API Rate Limiter (DDoS / Abuse protection)
- * Limits standard API requests to 600 per 15 minutes.
+ * Limits all API requests to 600 per 15 minutes.
  */
 export const apiRateLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -40,24 +41,8 @@ export const apiRateLimiter = rateLimit({
 });
 
 /**
- * 3. Search & Resource Intensive Endpoint Limiter
- */
-export const searchRateLimiter = rateLimit({
-  windowMs: 60 * 1000, // 1 minute
-  max: 120,
-  standardHeaders: 'draft-7',
-  legacyHeaders: false,
-  skip: (req) => isHealthEndpoint(req),
-  message: {
-    success: false,
-    status: 429,
-    message: 'Search query rate limit exceeded. Please slow down.',
-  },
-});
-
-/**
- * 4. Sensitive Path & Path Traversal Protection Middleware
- * Blocks access to environment files, git repositories, backups, and server configuration files.
+ * 3. Sensitive Path & Path Traversal Protection Middleware
+ * Blocks access to env files, git repos, backups, and server config files.
  */
 const FORBIDDEN_PATTERNS = [
   /\/\.env/i,
@@ -78,12 +63,10 @@ export const pathSanitizationMiddleware = (req: Request, res: Response, next: Ne
   const urlPath = req.path || '';
   const decodedPath = decodeURIComponent(req.originalUrl || req.url || '');
 
-  // Check for Path Traversal attempts
   if (urlPath.includes('..') || decodedPath.includes('..') || decodedPath.includes('%2e%2e')) {
     return sendResponse(res, HttpStatus.FORBIDDEN, 'Access denied: Path traversal detected.');
   }
 
-  // Check against forbidden files and sensitive directories
   for (const pattern of FORBIDDEN_PATTERNS) {
     if (pattern.test(urlPath) || pattern.test(decodedPath)) {
       return sendResponse(res, HttpStatus.NOT_FOUND, 'Resource not found.');
@@ -94,33 +77,21 @@ export const pathSanitizationMiddleware = (req: Request, res: Response, next: Ne
 };
 
 /**
- * 5. Production Security Headers Middleware
+ * 4. Production Security Headers Middleware
  */
 export const securityHeadersMiddleware = (req: Request, res: Response, next: NextFunction) => {
-  // Prevent MIME-sniffing
   res.setHeader('X-Content-Type-Options', 'nosniff');
-  
-  // Clickjacking protection
   res.setHeader('X-Frame-Options', 'SAMEORIGIN');
-
-  // Referrer Policy
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-
-  // Cross-Origin Resource & Opener Policies
   res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
   res.setHeader('Cross-Origin-Resource-Policy', 'same-site');
-
-  // Feature / Permissions Policy
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=()');
-
-  // Remove Express footprint
   res.removeHeader('X-Powered-By');
-
   next();
 };
 
 /**
- * 6. Sensitive Data Log Redactor
+ * 5. Sensitive Data Log Redactor
  */
 const SENSITIVE_KEY_PATTERNS = /password|newPassword|currentPassword|token|secret|apiKey|authorization|cookie/i;
 

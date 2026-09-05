@@ -338,6 +338,7 @@ export default function OrderViewPage() {
               </Button>
               <Button 
                 variant="outline"
+                onClick={() => window.print()}
                 className="w-full justify-start rounded-xl h-11 font-bold italic tracking-tight gap-3 border-slate-200 dark:border-slate-800"
               >
                 <Download className="h-4 w-4" /> <span>Download PDF</span>

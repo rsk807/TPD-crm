@@ -15,7 +15,8 @@ import {
   ExternalLink,
   ChevronLeft,
   ChevronRight,
-  ArrowUpDown
+  ArrowUpDown,
+  CheckCircle2
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { usePermission } from "@/lib/AuthContext";
@@ -24,6 +25,7 @@ import { Card } from "@/components/ui/card";
 import { DataPagination } from "@/components/common/DataPagination";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { Badge } from "@/components/ui/badge";
+import { format } from "date-fns";
 import { 
   DropdownMenu, 
   DropdownMenuContent, 
@@ -125,6 +127,29 @@ export default function QuotationsPage() {
     }
   };
 
+
+  const handleExport = () => {
+    if (!quotations || quotations.length === 0) {
+      toast.error("No quotations to export");
+      return;
+    }
+    const header = "Quotation #,Title,Customer,Issue Date,Valid Until,Total Amount,Status\n";
+    const rows = quotations.map(q => {
+      const issue = q.issueDate ? format(new Date(q.issueDate), "yyyy-MM-dd") : "";
+      const valid = q.validUntil ? format(new Date(q.validUntil), "yyyy-MM-dd") : "";
+      return `"${q.number || ''}","${q.title || ''}","${q.customerName || ''}","${issue}","${valid}",${q.totalAmount || 0},"${q.status || ''}"`;
+    }).join("\n");
+    const blob = new Blob([header + rows], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.setAttribute("download", `quotations_export_${format(new Date(), "yyyy_MM_dd")}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    toast.success("Quotations exported successfully");
+  };
+
   const toggleColumn = (col: keyof typeof columns) => {
     setColumns(prev => ({ ...prev, [col]: !prev[col] }));
   };
@@ -139,7 +164,7 @@ export default function QuotationsPage() {
         </div>
         <div className="flex items-center gap-3">
           {can('quotation.view') && (
-            <Button variant="outline" className="dark:bg-slate-900 dark:border-slate-800 dark:text-slate-200 font-bold h-11 px-6 rounded-xl shadow-sm gap-2 uppercase tracking-widest text-[10px]">
+            <Button variant="outline" onClick={handleExport} className="dark:bg-slate-900 dark:border-slate-800 dark:text-slate-200 font-bold h-11 px-6 rounded-xl shadow-sm gap-2 uppercase tracking-widest text-[10px]">
               <Download className="h-4 w-4 text-slate-400" />
               <span>Export</span>
             </Button>
@@ -367,47 +392,6 @@ export default function QuotationsPage() {
               </Button>
            </div>
          )}
-
-         {/* Pagination */}
-         <div className="p-6 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50/30 dark:bg-white/[0.01]">
-            <p className="text-[10px] text-slate-400 font-black uppercase tracking-widest italic">Showing Page {pagination.page} of {pagination.pages}</p>
-            <div className="flex items-center gap-2">
-               <Button 
-                 variant="outline" 
-                 size="icon" 
-                 disabled={pagination.page === 1}
-                 onClick={() => setPagination(p => ({ ...p, page: p.page - 1 }))}
-                 className="h-10 w-10 rounded-2xl border-slate-200 dark:border-slate-800"
-               >
-                 <ChevronLeft className="h-4 w-4" />
-               </Button>
-               <div className="flex items-center gap-1">
-                 {Array.from({ length: pagination.pages }, (_, i) => i + 1).map(p => (
-                   <Button 
-                     key={p}
-                     variant="ghost" 
-                     size="sm" 
-                     onClick={() => setPagination(prev => ({ ...prev, page: p }))}
-                     className={cn(
-                       "h-10 w-10 rounded-2xl text-[10px] font-black uppercase tracking-widest",
-                       pagination.page === p ? "bg-blue-600 text-white shadow-lg" : "hover:bg-slate-100 dark:hover:bg-white/5"
-                     )}
-                   >
-                     {p}
-                   </Button>
-                 ))}
-               </div>
-               <Button 
-                 variant="outline" 
-                 size="icon" 
-                 disabled={pagination.page === pagination.pages}
-                 onClick={() => setPagination(p => ({ ...p, page: p.page + 1 }))}
-                 className="h-10 w-10 rounded-2xl border-slate-200 dark:border-slate-800"
-               >
-                 <ChevronRight className="h-4 w-4" />
-               </Button>
-            </div>
-         </div>
       </Card>
 
       {/* Confirm Delete Dialog */}

@@ -61,14 +61,18 @@ export class QuotationsController extends BaseController {
       subtotal, discount, discountType, discountValue, taxAmount, totalAmount, status, items, notes, terms 
     } = req.body;
     
+    const docNumber = (number && String(number).trim() !== '') 
+      ? String(number).trim() 
+      : await getAndIncrementNextNumber('quotation');
+
     return await prisma.quotation.create({
       data: {
-        number,
+        number: docNumber,
         customerId,
         customerName,
         title,
         issueDate: (issueDate && issueDate !== "") ? new Date(issueDate) : new Date(),
-        validUntil: (validUntil && validUntil !== "") ? new Date(validUntil) : null,
+        validUntil: (validUntil && validUntil !== "") ? new Date(validUntil) : new Date(Date.now() + 14 * 24 * 60 * 60 * 1000),
         subtotal: parseFloat(subtotal) || 0,
         discount: parseFloat(discount) || 0,
         discountType: discountType || 'Fixed',

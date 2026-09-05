@@ -11,7 +11,10 @@ export const getAndIncrementNextNumber = async (key: string, transactionClient?:
       'invoice': { prefix: 'INV-', padding: 5 },
       'quotation': { prefix: 'QTN-', padding: 5 },
       'order': { prefix: 'ORD-', padding: 5 },
-      'ticket': { prefix: 'TKT-2026-', padding: 4 }
+      'ticket': { prefix: 'TKT-2026-', padding: 4 },
+      'purchase_order': { prefix: 'PO-', padding: 5 },
+      'goods_receipt': { prefix: 'GR-', padding: 5 },
+      'bill': { prefix: 'BILL-', padding: 5 }
     };
     
     const config = defaults[searchKey] || { prefix: `${searchKey.toUpperCase()}-`, padding: 4 };

@@ -161,8 +161,17 @@ export class CustomersController extends BaseController {
       throw { status: 403, message: 'You do not have access to this customer' };
     }
 
-    return await prisma.customer.delete({
-      where: { id: req.params.id }
+    const id = req.params.id;
+    return await prisma.$transaction(async (tx) => {
+      await tx.todo.updateMany({ where: { customerId: id }, data: { customerId: null } });
+      await tx.meeting.updateMany({ where: { customerId: id }, data: { customerId: null } });
+      await tx.ticket.updateMany({ where: { customerId: id }, data: { customerId: null } });
+      await tx.lead.updateMany({ where: { customerId: id }, data: { customerId: null } });
+      await tx.contact.deleteMany({ where: { customerId: id } });
+
+      return await tx.customer.delete({
+        where: { id }
+      });
     });
   });
 }

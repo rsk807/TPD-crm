@@ -1,6 +1,0 @@
-{
-  "name": "TPD_CRM",
-  "description": "A professional, full-featured SaaS CRM & ERP hybrid system for managing sales, customers, full-stock inventory management, finance, and support.",
-  "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
-}

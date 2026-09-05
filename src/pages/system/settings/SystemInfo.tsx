@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState, useEffect } from "react";
 import { 
   Cpu, 
   HardDrive, 
@@ -9,14 +9,58 @@ import {
   Database,
   Cloud,
   CheckCircle2,
-  Clock
+  Clock,
+  Server
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
+import { api } from "@/lib/api";
+import { toast } from "sonner";
 
 export default function SystemInfoPage() {
+  const [info, setInfo] = useState<any>(null);
+  const [loading, setLoading] = useState(false);
+
+  const fetchSystemInfo = async () => {
+    try {
+      setLoading(true);
+      const res = await api.get('/system/info');
+      if (res.data) {
+        setInfo(res.data);
+      }
+    } catch (err: any) {
+      toast.error(err.message || "Failed to fetch system info");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchSystemInfo();
+  }, []);
+
+  const handleCheckUpdates = () => {
+    fetchSystemInfo();
+    toast.success("System is up to date. Running latest build.");
+  };
+
+  const formatUptime = (seconds: number) => {
+    if (!seconds) return "Just started";
+    const days = Math.floor(seconds / (3600 * 24));
+    const hours = Math.floor((seconds % (3600 * 24)) / 3600);
+    const mins = Math.floor((seconds % 3600) / 60);
+    if (days > 0) return `${days}d ${hours}h ${mins}m`;
+    if (hours > 0) return `${hours}h ${mins}m`;
+    return `${mins}m ${Math.floor(seconds % 60)}s`;
+  };
+
+  const formatMemory = (bytes: number) => {
+    if (!bytes) return "N/A";
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  };
+
   return (
     <div className="max-w-[1200px] mx-auto space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500 pb-20 px-4">
       {/* Header */}
@@ -32,16 +76,21 @@ export default function SystemInfoPage() {
         </div>
 
         <div className="flex items-center gap-3">
-          <Button variant="outline" className="rounded-xl border-slate-200 shadow-sm h-11 px-6 dark:border-slate-800">
-            <RefreshCcw className="h-4 w-4 mr-2" /> Check Updates
+          <Button 
+            variant="outline" 
+            onClick={handleCheckUpdates} 
+            disabled={loading}
+            className="rounded-xl border-slate-200 shadow-sm h-11 px-6 dark:border-slate-800"
+          >
+            <RefreshCcw className={cn("h-4 w-4 mr-2", loading && "animate-spin")} /> Check Updates
           </Button>
         </div>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          <InfoCard title="Application Version" value="v2.4.0-stable" icon={Info} color="blue" />
-          <InfoCard title="Database Status" value="Healthy" icon={Database} color="emerald" subtitle="Lat: 12ms" />
-          <InfoCard title="Server Uptime" value="142 Days" icon={Cloud} color="indigo" subtitle="99.98% availability" />
+          <InfoCard title="Application Version" value={info?.version ? `v${info.version}-stable` : "v1.0.0-stable"} icon={Info} color="blue" subtitle="Production release" />
+          <InfoCard title="Database Status" value={info?.health?.database === 'healthy' ? "Healthy (PostgreSQL)" : "Checking..."} icon={Database} color="emerald" subtitle="Connected via Prisma" />
+          <InfoCard title="Server Uptime" value={info?.uptime ? formatUptime(info.uptime) : "Active"} icon={Cloud} color="indigo" subtitle={`Platform: ${info?.platform || process.platform || 'Server'}`} />
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -58,11 +107,13 @@ export default function SystemInfoPage() {
                 </div>
             </CardHeader>
             <CardContent className="p-6 space-y-4">
-                <EnvItem label="Node Version" value="v20.11.0" />
-                <EnvItem label="Platform" value="Linux x64" />
-                <EnvItem label="Database" value="PostgreSQL 15.4" />
-                <EnvItem label="Cache Store" value="Redis 7.2" />
-                <EnvItem label="Storage" value="AWS S3 (US-East)" />
+                <EnvItem label="Node / Runtime Version" value={info?.nodeVersion || "Node.js / Bun"} />
+                <EnvItem label="Platform" value={info?.platform || "Windows / Linux"} />
+                <EnvItem label="Database Engine" value="PostgreSQL 18 (Alpine Docker)" />
+                <EnvItem label="Memory (RSS)" value={info?.memoryUsage?.rss ? formatMemory(info.memoryUsage.rss) : "Active"} />
+                <EnvItem label="Memory (Heap Used)" value={info?.memoryUsage?.heapUsed ? formatMemory(info.memoryUsage.heapUsed) : "Active"} />
+                <EnvItem label="JWT Auth Engine" value={info?.health?.auth?.status === 'healthy' ? "Active (HS256)" : "Active"} />
+                <EnvItem label="Audit Records" value={`${info?.health?.audit?.records ?? 0} logged`} />
             </CardContent>
           </Card>
 

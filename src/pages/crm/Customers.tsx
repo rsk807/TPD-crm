@@ -392,7 +392,31 @@ export default function CustomersPage() {
   };
 
   const handleExport = () => {
-    toast.success("Exporting filtered customers... (CSV)");
+    if (customers.length === 0) {
+      toast.error("No customers to export");
+      return;
+    }
+    const headers = ["Company Name", "Contact Person", "Email", "Phone", "Status", "City", "State", "Country", "GSTIN"];
+    const rows = customers.map(c => [
+      `"${(c.companyName || '').replace(/"/g, '""')}"`,
+      `"${(c.name || '').replace(/"/g, '""')}"`,
+      `"${(c.email || '').replace(/"/g, '""')}"`,
+      `"${(c.phone || '').replace(/"/g, '""')}"`,
+      `"${(c.status || '').replace(/"/g, '""')}"`,
+      `"${(c.city || '').replace(/"/g, '""')}"`,
+      `"${(c.state || '').replace(/"/g, '""')}"`,
+      `"${(c.country || '').replace(/"/g, '""')}"`,
+      `"${(c.gstin || '').replace(/"/g, '""')}"`
+    ]);
+    const csvContent = "data:text/csv;charset=utf-8," + [headers.join(","), ...rows.map(e => e.join(","))].join("\n");
+    const encodedUri = encodeURI(csvContent);
+    const link = document.createElement("a");
+    link.setAttribute("href", encodedUri);
+    link.setAttribute("download", `customers_${new Date().toISOString().split('T')[0]}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    toast.success("Customers exported successfully");
   };
 
   const handleImport = () => {
@@ -429,14 +453,12 @@ export default function CustomersPage() {
             if (!open) handleCloseModal();
           }}>
             {can('customer.create') && (
-              <DialogTrigger
-                render={
-                  <Button onClick={openCreateModal} className="bg-blue-600 hover:bg-blue-700 text-white font-bold h-10 px-4 rounded-lg shadow-premium gap-2">
-                    <Plus className="h-4 w-4" />
-                    <span>Add Customer</span>
-                  </Button>
-                }
-              />
+              <DialogTrigger asChild>
+                <Button onClick={openCreateModal} className="bg-blue-600 hover:bg-blue-700 text-white font-bold h-10 px-4 rounded-lg shadow-premium gap-2">
+                  <Plus className="h-4 w-4" />
+                  <span>Add Customer</span>
+                </Button>
+              </DialogTrigger>
             )}
             <DialogContent 
               showCloseButton={false} 

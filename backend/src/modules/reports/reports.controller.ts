@@ -137,18 +137,35 @@ export const getFinanceReport = async (req: Request, res: Response) => {
   try {
     const { startDate, endDate } = req.query;
     
+    const invoiceDateFilter: any = {};
+    const expenseDateFilter: any = {};
+    if (startDate) {
+      const s = new Date(startDate as string);
+      invoiceDateFilter.gte = s;
+      expenseDateFilter.gte = s;
+    }
+    if (endDate) {
+      const e = new Date(endDate as string);
+      e.setHours(23, 59, 59, 999);
+      invoiceDateFilter.lte = e;
+      expenseDateFilter.lte = e;
+    }
+
     // Invoices (Income)
     const invoices = await prisma.invoice.findMany({
-      where: startDate && endDate ? {
-        createdAt: { gte: new Date(startDate as string), lte: new Date(endDate as string) }
-      } : {}
+      where: Object.keys(invoiceDateFilter).length > 0 ? { createdAt: invoiceDateFilter } : {},
+      orderBy: { createdAt: 'desc' },
+      take: 100
     });
 
-    // Expenses (Costs)
+    // Expenses (Costs) - Only approved expenses
     const expenses = await prisma.expense.findMany({
-      where: startDate && endDate ? {
-        date: { gte: new Date(startDate as string), lte: new Date(endDate as string) }
-      } : {}
+      where: {
+        ...(Object.keys(expenseDateFilter).length > 0 ? { date: expenseDateFilter } : {}),
+        status: { in: ['Approved', 'approved'] }
+      },
+      orderBy: { date: 'desc' },
+      take: 100
     });
 
     const totalIncome = invoices.reduce((sum, inv) => sum + (inv.totalAmount || 0), 0);
@@ -160,11 +177,18 @@ export const getFinanceReport = async (req: Request, res: Response) => {
     
     // For AP we could use Purchase Orders status
     const pos = await prisma.purchaseOrder.findMany({
-       where: { status: { notIn: ['Received', 'received'] } }
+       where: { status: { notIn: ['Received', 'received', 'Cancelled', 'cancelled'] } }
     });
     const outstandingAP = pos.reduce((sum, po) => sum + (po.totalAmount || 0), 0);
 
     return sendResponse(res, HttpStatus.OK, 'Finance report fetched', {
+      totalIncome,
+      totalExpenses,
+      profit,
+      unpaidInvoices,
+      unpaidBills: outstandingAP,
+      invoices,
+      expenses,
       summary: {
         totalIncome,
         totalExpenses,

@@ -399,7 +399,7 @@ export function DashboardPage() {
             )}
           </div>
           <div className="p-3 bg-slate-50 dark:bg-slate-800/50 border-t border-slate-100 dark:border-slate-800 mt-auto">
-            <Button variant="ghost" onClick={() => navigate('/system/data-explorer')} className="w-full text-[11px] font-bold text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white hover:bg-white dark:hover:bg-white/10 h-8 uppercase tracking-widest">
+            <Button variant="ghost" onClick={() => navigate('/system/settings/audit-log')} className="w-full text-[11px] font-bold text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white hover:bg-white dark:hover:bg-white/10 h-8 uppercase tracking-widest">
               View Audit Log
             </Button>
           </div>
@@ -422,7 +422,7 @@ export function DashboardPage() {
             </p>
           </div>
         </div>
-        <Button onClick={() => navigate('/reports/crm-efficiency')} className="px-6 py-2 bg-white text-blue-600 font-bold hover:bg-blue-50 rounded-lg text-sm shadow-lg shadow-blue-900/20 whitespace-nowrap">
+        <Button onClick={() => navigate('/reports/efficiency')} className="px-6 py-2 bg-white text-blue-600 font-bold hover:bg-blue-50 rounded-lg text-sm shadow-lg shadow-blue-900/20 whitespace-nowrap">
           View Reports
         </Button>
       </div>

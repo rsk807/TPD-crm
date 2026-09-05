@@ -201,6 +201,32 @@ export default function SupportTicketsPage() {
 
   const isVisible = (id: string) => visibleColumns.includes(id);
 
+  const handleExportCSV = () => {
+    if (tickets.length === 0) {
+      toast.error("No tickets to export");
+      return;
+    }
+    const headers = ["Ticket ID", "Subject", "Customer", "Priority", "Status", "Department", "Created At"];
+    const rows = tickets.map(t => [
+      `"${(t.ticketId || t.number || '').replace(/"/g, '""')}"`,
+      `"${(t.subject || '').replace(/"/g, '""')}"`,
+      `"${(t.customerName || t.customer?.name || '').replace(/"/g, '""')}"`,
+      `"${(t.priority || '').replace(/"/g, '""')}"`,
+      `"${(t.status || '').replace(/"/g, '""')}"`,
+      `"${(t.department || '').replace(/"/g, '""')}"`,
+      `"${(t.createdAt || '').slice(0, 10)}"`
+    ]);
+    const csvContent = "data:text/csv;charset=utf-8," + [headers.join(","), ...rows.map(e => e.join(","))].join("\n");
+    const encodedUri = encodeURI(csvContent);
+    const link = document.createElement("a");
+    link.setAttribute("href", encodedUri);
+    link.setAttribute("download", `tickets_export_${new Date().toISOString().split('T')[0]}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    toast.success("Tickets exported successfully");
+  };
+
   return (
     <div className="space-y-6 animate-in fade-in duration-500 pb-12 font-jakarta">
       {/* Header */}
@@ -218,7 +244,7 @@ export default function SupportTicketsPage() {
         </div>
         <div className="flex items-center gap-3">
           {can('ticket.view') && (
-            <Button variant="outline" className="dark:bg-slate-900 dark:border-slate-800 dark:text-slate-200 font-bold h-10 px-4 rounded-xl shadow-sm gap-2 italic">
+            <Button variant="outline" onClick={handleExportCSV} className="dark:bg-slate-900 dark:border-slate-800 dark:text-slate-200 font-bold h-10 px-4 rounded-xl shadow-sm gap-2 italic">
               <Download className="h-4 w-4 text-slate-400" />
               <span>Export</span>
             </Button>
@@ -475,76 +501,6 @@ export default function SupportTicketsPage() {
             onPageSizeChange={setRowsPerPage}
           />
           <div className="hidden">
-         </div>
-
-         {/* Pagination Footer */}
-         <div className="bg-slate-50/50 dark:bg-slate-800/50 px-6 py-4 border-t border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-4">
-            <div className="flex items-center gap-3">
-               <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest italic font-mono bg-white dark:bg-slate-800/50 px-3 py-1.5 rounded-lg border border-slate-200/50 dark:border-slate-800 shadow-sm">
-                  TOTAL: {tickets.length} TICKETS In System
-               </span>
-               <Select value={String(rowsPerPage)} onValueChange={(val) => {
-                 setRowsPerPage(Number(val));
-                 setCurrentPage(1);
-               }}>
-                  <SelectTrigger className="h-8 w-[100px] rounded-lg border-slate-200 dark:border-slate-800 text-[9px] font-black uppercase italic bg-white dark:bg-slate-800/50">
-                     <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent className="italic rounded-xl">
-                     <SelectItem value="10">10 Rows</SelectItem>
-                     <SelectItem value="25">25 Rows</SelectItem>
-                     <SelectItem value="50">50 Rows</SelectItem>
-                  </SelectContent>
-               </Select>
-            </div>
-
-            <div className="flex items-center gap-1.5">
-               <Button 
-                  variant="outline" 
-                  size="sm" 
-                  disabled={currentPage === 1}
-                  onClick={() => setCurrentPage(prev => Math.max(prev - 1, 1))}
-                  className="h-9 px-3 rounded-xl border-slate-200 dark:border-slate-700 dark:bg-slate-800/50 font-black text-[10px] uppercase italic gap-2 transition-all hover:border-blue-500"
-               >
-                  <ChevronLeft className="h-4 w-4" />
-                  PREVIOUS
-               </Button>
-               
-               <div className="flex items-center gap-1 px-2">
-                  {Array.from({ length: totalPages }, (_, i) => {
-                    const p = i + 1;
-                    // Only show a limited number of page buttons if there are too many
-                    if (totalPages > 7) {
-                      if (p !== 1 && p !== totalPages && (p < currentPage - 1 || p > currentPage + 1)) {
-                        if (p === 2 || p === totalPages - 1) return <span key={p} className="text-slate-400">...</span>;
-                        return null;
-                      }
-                    }
-                    return (
-                      <Button 
-                        key={p}
-                        variant="ghost" 
-                        onClick={() => setCurrentPage(p)}
-                        className={cn(
-                          "h-9 w-9 rounded-xl font-black text-[10px] transition-all",
-                          p === currentPage ? "bg-blue-600 text-white shadow-premium scale-110" : "text-slate-500 hover:bg-white dark:hover:bg-white/5 hover:border-slate-100 dark:hover:border-white/10 italic"
-                        )}
-                      >{p}</Button>
-                    );
-                  })}
-               </div>
-
-               <Button 
-                  variant="outline" 
-                  size="sm" 
-                  disabled={currentPage === totalPages || totalPages === 0}
-                  onClick={() => setCurrentPage(prev => Math.min(prev + 1, totalPages))}
-                  className="h-9 px-3 rounded-xl border-slate-200 dark:border-slate-700 dark:bg-slate-800/50 font-black text-[10px] uppercase italic gap-2 transition-all hover:border-blue-500"
-               >
-                  NEXT
-                  <ChevronRight className="h-4 w-4" />
-               </Button>
-            </div>
          </div>
       </Card>
 

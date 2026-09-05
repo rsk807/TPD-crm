@@ -80,6 +80,12 @@ router.use('/quotations', quotationRoutes);
 router.use('/invoices', invoiceRoutes);
 router.use('/orders', ordersRoutes);
 router.use('/payments', paymentsRoutes);
+
+// Hierarchical /sales/* route aliases
+router.use('/sales/quotations', quotationRoutes);
+router.use('/sales/invoices', invoiceRoutes);
+router.use('/sales/orders', ordersRoutes);
+router.use('/sales/payments', paymentsRoutes);
 router.use('/purchase', purchaseRoutes);
 router.use('/inventory', inventoryRoutes);
 router.use('/support/tickets', ticketsRoutes);

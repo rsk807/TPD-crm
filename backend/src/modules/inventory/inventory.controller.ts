@@ -205,6 +205,10 @@ export class InventoryController extends BaseController {
     const { id, ...data } = req.body;
     const userId = (req as any).user?.id;
 
+    if (data.categoryId === '' || data.categoryId === 'none') data.categoryId = null;
+    if (data.warehouseId === '' || data.warehouseId === 'none') data.warehouseId = null;
+    if (data.vendorId === '' || data.vendorId === 'none') data.vendorId = null;
+
     if (!data.status) {
       if (data.currentStock === 0) data.status = 'Out of Stock';
       else if (data.currentStock <= (data.minimumStock || 10)) data.status = 'Low Stock';
@@ -223,6 +227,8 @@ export class InventoryController extends BaseController {
           productId: item.id,
           type: 'IN',
           quantity: item.currentStock,
+          beforeStock: 0,
+          afterStock: item.currentStock,
           warehouseId: item.warehouseId,
           referenceType: 'MANUAL',
           notes: 'Initial Stock Entry',
@@ -238,6 +244,10 @@ export class InventoryController extends BaseController {
   update = this.handleRequest(async (req: Request) => {
     const { id } = req.params;
     const { id: _, ...data } = req.body;
+
+    if (data.categoryId === '' || data.categoryId === 'none') data.categoryId = null;
+    if (data.warehouseId === '' || data.warehouseId === 'none') data.warehouseId = null;
+    if (data.vendorId === '' || data.vendorId === 'none') data.vendorId = null;
     
     if (data.currentStock !== undefined) {
         if (data.currentStock === 0) data.status = 'Out of Stock';
@@ -261,70 +271,76 @@ export class InventoryController extends BaseController {
   });
 
   adjustStock = this.handleRequest(async (req: Request) => {
-    const { productId, warehouseId, type, quantity, reason, notes, referenceType, referenceId, date } = req.body;
+    const productId = req.params.id || req.body.productId;
+    const { warehouseId, type, quantity, reason, notes, referenceType, referenceId, date } = req.body;
     const userId = (req as any).user?.id || null;
     
-    const item = await prisma.inventory.findUnique({ where: { id: productId } });
-    if (!item) throw new Error('Product not found');
+    if (!productId) throw new Error('Product ID is required');
 
-    const oldQty = item.currentStock;
-    let newQty = oldQty;
-    
-    // IN, OUT, ADJUSTMENT, DAMAGED, RETURNED
-    if (type === 'IN' || type === 'RETURNED') {
-      newQty += Math.abs(quantity);
-    } else if (type === 'OUT' || type === 'DAMAGED') {
-      newQty -= Math.abs(quantity);
-    } else if (type === 'ADJUSTMENT') {
-      newQty = quantity;
-    }
+    return await prisma.$transaction(async (tx) => {
+      const item = await tx.inventory.findUnique({ where: { id: productId } });
+      if (!item) throw new Error('Product not found');
 
-    if (newQty < 0) throw new Error('Stock cannot be negative');
-
-    let status = 'In Stock';
-    if (newQty === 0) status = 'Out of Stock';
-    else if (newQty <= item.minimumStock) status = 'Low Stock';
-
-    const updatedItem = await prisma.inventory.update({
-      where: { id: productId },
-      data: { 
-        currentStock: newQty,
-        status
+      const oldQty = item.currentStock;
+      let newQty = oldQty;
+      const numQty = Number(quantity) || 0;
+      
+      // IN, OUT, ADJUSTMENT, DAMAGED, RETURNED
+      if (type === 'IN' || type === 'RETURNED') {
+        newQty += Math.abs(numQty);
+      } else if (type === 'OUT' || type === 'DAMAGED') {
+        newQty -= Math.abs(numQty);
+      } else if (type === 'ADJUSTMENT') {
+        newQty = numQty;
       }
-    });
 
-    if (type === 'ADJUSTMENT') {
-        await prisma.inventoryAdjustment.create({
-            data: {
-                productId,
-                oldQty,
-                newQty,
-                difference: newQty - oldQty,
-                reason: reason || notes || 'Manual Adjustment',
-                notes,
-                approvedBy: userId
-            }
+      if (newQty < 0) throw new Error('Stock cannot be negative');
+
+      let status = 'In Stock';
+      if (newQty === 0) status = 'Out of Stock';
+      else if (newQty <= item.minimumStock) status = 'Low Stock';
+
+      const updatedItem = await tx.inventory.update({
+        where: { id: productId },
+        data: { 
+          currentStock: newQty,
+          status
+        }
+      });
+
+      if (type === 'ADJUSTMENT') {
+        await tx.inventoryAdjustment.create({
+          data: {
+            productId,
+            oldQty,
+            newQty,
+            difference: newQty - oldQty,
+            reason: reason || notes || 'Manual Adjustment',
+            notes,
+            approvedBy: userId
+          }
         });
-    }
-
-    await prisma.stockMovement.create({
-      data: {
-        productId,
-        type,
-        quantity: Math.floor(type === 'ADJUSTMENT' ? (newQty - oldQty) : quantity),
-        beforeStock: oldQty,
-        afterStock: newQty,
-        warehouseId: warehouseId || item.warehouseId,
-        referenceType: referenceType || 'MANUAL',
-        referenceId: referenceId,
-        notes: notes || reason,
-        cost: item.costPrice,
-        createdBy: userId,
-        date: (date && date !== "") ? new Date(date) : new Date()
       }
-    });
 
-    return updatedItem;
+      await tx.stockMovement.create({
+        data: {
+          productId,
+          type,
+          quantity: Math.floor(type === 'ADJUSTMENT' ? (newQty - oldQty) : numQty),
+          beforeStock: oldQty,
+          afterStock: newQty,
+          warehouseId: warehouseId || item.warehouseId,
+          referenceType: referenceType || 'MANUAL',
+          referenceId: referenceId,
+          notes: notes || reason,
+          cost: item.costPrice,
+          createdBy: userId,
+          date: (date && date !== "") ? new Date(date) : new Date()
+        }
+      });
+
+      return updatedItem;
+    });
   });
 
   movementHistory = this.handleRequest(async (req: Request) => {

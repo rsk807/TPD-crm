@@ -240,7 +240,6 @@ export default function CRM_Todos() {
     if (!formData.priority) errors.priority = "Priority is required";
     if (!formData.status) errors.status = "Status is required";
     if (!formData.dueDate) errors.dueDate = "Due date is required";
-    if (!formData.groupId) errors.groupId = "Group is required";
     
     setFormErrors(errors);
     return Object.keys(errors).length === 0;
@@ -260,8 +259,6 @@ export default function CRM_Todos() {
         ...rest,
         dueDate: formData.dueDate ? new Date(`${formData.dueDate}T${formData.dueTime}`) : null
       };
-
-      console.log("Saving todo with payload:", payload);
 
       let res;
       if (editingTodo) {

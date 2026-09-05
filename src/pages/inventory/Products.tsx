@@ -147,6 +147,34 @@ export default function ProductsPage() {
     return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(val);
   };
 
+  const handleExportCSV = () => {
+    if (products.length === 0) {
+      toast.error("No products to export");
+      return;
+    }
+    const headers = ["Name", "SKU", "Category", "Warehouse", "Stock", "Unit", "Cost Price", "Selling Price", "Status"];
+    const rows = products.map(p => [
+      `"${(p.name || '').replace(/"/g, '""')}"`,
+      `"${(p.sku || '').replace(/"/g, '""')}"`,
+      `"${(p.category?.name || '').replace(/"/g, '""')}"`,
+      `"${(p.warehouse?.name || '').replace(/"/g, '""')}"`,
+      p.currentStock ?? 0,
+      `"${(p.unit || 'pcs').replace(/"/g, '""')}"`,
+      p.costPrice ?? 0,
+      p.sellingPrice ?? 0,
+      `"${(p.status || '').replace(/"/g, '""')}"`
+    ]);
+    const csvContent = "data:text/csv;charset=utf-8," + [headers.join(","), ...rows.map(e => e.join(","))].join("\n");
+    const encodedUri = encodeURI(csvContent);
+    const link = document.createElement("a");
+    link.setAttribute("href", encodedUri);
+    link.setAttribute("download", `products_export_${new Date().toISOString().split('T')[0]}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    toast.success("Products exported successfully");
+  };
+
   return (
     <div className="space-y-6 animate-in fade-in duration-500 pb-12">
       {/* Header */}
@@ -162,7 +190,7 @@ export default function ProductsPage() {
         </div>
         <div className="flex items-center gap-3">
           {can('product.view') && (
-            <Button variant="outline" onClick={() => window.print()} className="bg-white dark:bg-[#1C1F26] border-slate-200 dark:border-slate-800 dark:text-slate-200 font-black h-10 px-4 rounded-xl shadow-sm gap-2 italic text-xs">
+            <Button variant="outline" onClick={handleExportCSV} className="bg-white dark:bg-[#1C1F26] border-slate-200 dark:border-slate-800 dark:text-slate-200 font-black h-10 px-4 rounded-xl shadow-sm gap-2 italic text-xs">
               <Download className="h-4 w-4 text-slate-400" />
               <span>Export</span>
             </Button>
@@ -373,22 +401,6 @@ export default function ProductsPage() {
           />
           <div className="hidden">
          </div>
-
-         {/* Pagination Footer */}
-         {!loading && products.length > 0 && (
-          <div className="bg-slate-50/50 dark:bg-slate-800/50 px-8 py-5 border-t border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-4">
-              <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest italic font-mono">
-                Inventory Engine 3.0 • {products.length} Items Indexed • Ready for Scan
-              </span>
-              <div className="flex gap-2 items-center">
-                <Button variant="ghost" size="sm" className="h-9 px-4 text-[10px] font-black uppercase italic text-slate-400 hover:text-blue-600 rounded-xl">Previous</Button>
-                <div className="flex items-center gap-1.5 mx-2">
-                    <Badge className="bg-blue-600 text-white h-9 w-9 flex items-center justify-center rounded-xl italic font-black shadow-lg shadow-blue-500/20">1</Badge>
-                </div>
-                <Button variant="ghost" size="sm" className="h-9 px-4 text-[10px] font-black uppercase italic text-slate-400 hover:text-blue-600 rounded-xl">Next</Button>
-              </div>
-          </div>
-         )}
       </Card>
 
       {/* Confirm Delete Dialog */}

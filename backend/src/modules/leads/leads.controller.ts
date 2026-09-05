@@ -19,8 +19,8 @@ export class LeadsController extends BaseController {
     if (ownershipFilter && Object.keys(ownershipFilter).length > 0) {
       andClauses.push(ownershipFilter);
     }
-    if (status) andClauses.push({ status: String(status) });
-    if (pipelineStage) andClauses.push({ pipelineStage: String(pipelineStage) });
+    if (status) andClauses.push({ status: { equals: String(status), mode: 'insensitive' } });
+    if (pipelineStage) andClauses.push({ pipelineStage: { equals: String(pipelineStage), mode: 'insensitive' } });
     if (industryVertical) andClauses.push({ industryVertical: { contains: String(industryVertical), mode: 'insensitive' } });
     if (city) andClauses.push({ city: { contains: String(city), mode: 'insensitive' } });
     if (state) andClauses.push({ state: { contains: String(state), mode: 'insensitive' } });
@@ -147,8 +147,8 @@ export class LeadsController extends BaseController {
     } = req.body;
 
     const finalTitle = (title || companyName || company || contactPerson || name || 'New Lead').trim();
-    const finalCompanyName = (companyName || company || null)?.trim() || null;
-    const finalContactPerson = (contactPerson || name || null)?.trim() || null;
+    const finalCompanyName = (companyName || company || '')?.trim() || 'Individual Client';
+    const finalContactPerson = (contactPerson || name || '')?.trim() || finalCompanyName || 'Primary Contact';
     
     // Duplicate prevention check
     const duplicateOr: any[] = [];

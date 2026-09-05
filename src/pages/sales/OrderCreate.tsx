@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { 
   ArrowLeft, 
   Plus, 
@@ -44,6 +44,8 @@ export default function OrderCreatePage() {
   const navigate = useNavigate();
   const { id } = useParams();
   const isEdit = !!id;
+  const [searchParams] = useSearchParams();
+  const queryQuotationId = searchParams.get("quotationId");
 
   const [loading, setLoading] = useState(false);
   const [customers, setCustomers] = useState<any[]>([]);
@@ -78,7 +80,7 @@ export default function OrderCreatePage() {
       try {
         const [custRes, quoteRes, numRes] = await Promise.all([
           api.get('/customers'),
-          api.get('/quotations?status=Accepted'),
+          api.get('/quotations?limit=100'),
           api.get('/system/number-series/next/order')
         ]);
         
@@ -86,6 +88,21 @@ export default function OrderCreatePage() {
         if (quoteRes.success) setQuotations(quoteRes.data.items || []);
         if (numRes.success && !isEdit) {
           setFormData(prev => ({ ...prev, number: numRes.data }));
+        if (!isEdit && queryQuotationId) {
+          const matched = (quoteRes.data?.items || []).find((q: any) => q.id === queryQuotationId);
+          if (matched) {
+            applyQuotation(matched);
+          } else {
+            try {
+              const singleRes = await api.get(`/quotations/${queryQuotationId}`);
+              if (singleRes.success && singleRes.data) {
+                applyQuotation(singleRes.data);
+              }
+            } catch (err) {
+              console.error("Failed to load quotation from query", err);
+            }
+          }
+        }
         }
 
         if (isEdit) {
@@ -151,20 +168,47 @@ export default function OrderCreatePage() {
     });
   };
 
+  const applyQuotation = (quote: any) => {
+    if (!quote) return;
+    setFormData(prev => ({
+      ...prev,
+      quotationId: quote.id,
+      customerId: quote.customerId || prev.customerId,
+      customerName: quote.customerName || prev.customerName,
+      title: quote.title || prev.title,
+      discount: quote.discount ?? prev.discount,
+      terms: quote.terms || prev.terms,
+      notes: quote.notes || prev.notes
+    }));
+    if (Array.isArray(quote.items) && quote.items.length > 0) {
+      setItems(quote.items.map((i: any) => ({
+        id: i.id || Math.random().toString(36).substr(2, 9),
+        description: i.description || "",
+        quantity: Number(i.quantity) || 1,
+        unitPrice: Number(i.unitPrice ?? i.price) || 0,
+        taxPercent: Number(i.taxPercent ?? i.tax) || 0,
+        total: Number(i.total) || ((Number(i.quantity) || 1) * (Number(i.unitPrice ?? i.price) || 0))
+      })));
+    }
+  };
+
   const loadQuotation = async (quoteId: string) => {
+    if (quoteId === "none" || !quoteId) {
+      setFormData(prev => ({ ...prev, quotationId: "" }));
+      return;
+    }
     const quote = quotations.find(q => q.id === quoteId);
     if (quote) {
-      setFormData(prev => ({
-        ...prev,
-        quotationId: quoteId,
-        customerId: quote.customerId,
-        customerName: quote.customerName,
-        title: quote.title,
-        items: quote.items,
-        discount: quote.discount,
-        terms: quote.terms
-      }));
-      setItems(quote.items || []);
+      applyQuotation(quote);
+    } else {
+      try {
+        const res = await api.get(`/quotations/${quoteId}`);
+        if (res.success && res.data) {
+          applyQuotation(res.data);
+        }
+      } catch (err) {
+        console.error("Failed to load quotation", err);
+      }
     }
   };
 
@@ -216,22 +260,6 @@ export default function OrderCreatePage() {
 
       if (res.success) {
         toast.success(`Successfully ${isEdit ? 'updated' : 'created'} order ${formData.number}.`);
-        
-        // Manual Sync with localStorage for Reports
-        const savedOrders = JSON.parse(localStorage.getItem("sales_orders") || "[]");
-        const newOrder = res.data;
-        let updatedOrders;
-        if (isEdit) {
-          updatedOrders = savedOrders.map((o: any) => o.id === id ? newOrder : o);
-        } else {
-          updatedOrders = [newOrder, ...savedOrders];
-        }
-        localStorage.setItem("sales_orders", JSON.stringify(updatedOrders));
-        
-        // Notify reports
-        window.dispatchEvent(new Event("sales-reports-updated"));
-        window.dispatchEvent(new Event("sales-data-updated"));
-        
         navigate('/sales/orders');
       }
     } catch (err) {
@@ -307,7 +335,7 @@ export default function OrderCreatePage() {
 
               <div className="space-y-2">
                 <Label className="text-[10px] font-black uppercase tracking-widest text-slate-500">Quotation (Optional)</Label>
-                <Select value={formData.quotationId} onValueChange={loadQuotation}>
+                <Select value={formData.quotationId || "none"} onValueChange={loadQuotation}>
                   <SelectTrigger className="h-12 bg-slate-50 border-none dark:bg-slate-800/50 rounded-xl font-medium">
                     <SelectValue placeholder="Link Quotation" />
                   </SelectTrigger>

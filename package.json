@@ -1,25 +1,25 @@
 {
-  "name": "react-example",
+  "name": "tpd-crm",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.0.0",
   "type": "module",
   "scripts": {
-    "dev": "tsx server.ts",
-    "start": "node server.js",
+    "dev": "bun server.ts",
+    "start": "bun server.ts",
     "build": "vite build",
     "preview": "vite preview",
     "clean": "rm -rf dist",
     "lint": "tsc --noEmit",
-    "audit:leads": "tsx scripts/enterprise-lead-truth-audit.ts",
-    "audit:users": "tsx scripts/user-directory-truth-audit.ts",
-    "audit:pre-production": "tsx scripts/pre-production-enterprise-audit.ts",
-    "audit:all": "tsx scripts/user-directory-truth-audit.ts && tsx scripts/enterprise-lead-truth-audit.ts && tsx scripts/pre-production-enterprise-audit.ts",
-    "seed": "tsx backend/src/seed/seed.ts",
-    "check:permissions": "tsx backend/src/permissions/check-permissions.ts",
-    "test:readiness": "tsx scripts/test-startup-readiness.ts",
-    "verify-admin": "tsx scripts/verify-admin.ts",
-    "test:admin": "tsx scripts/test-admin-auth.ts",
-    "test:hardening": "tsx scripts/test-production-hardening.ts"
+    "seed": "bun backend/src/seed/seed.ts",
+    "seed:purchase": "bun scripts/seed-purchase.ts",
+    "seed:todos": "bun scripts/seed-todos.ts",
+    "seed:users": "bun scripts/seed-users-full.ts",
+    "prisma:migrate": "bunx prisma migrate dev",
+    "prisma:generate": "bunx prisma generate",
+    "prisma:studio": "bunx prisma studio",
+    "docker:up": "docker compose up -d",
+    "docker:down": "docker compose down",
+    "docker:logs": "docker compose logs -f app"
   },
   "dependencies": {
     "@base-ui/react": "^1.4.1",
@@ -42,7 +42,6 @@
     "dotenv": "^17.2.3",
     "express": "^4.21.2",
     "express-rate-limit": "^8.6.2",
-    "firebase": "^12.12.1",
     "helmet": "^8.1.0",
     "i18next": "^26.0.8",
     "i18next-browser-languagedetector": "^8.2.1",
@@ -78,7 +77,6 @@
     "autoprefixer": "^10.4.21",
     "tailwindcss": "^4.1.14",
     "tsx": "^4.21.0",
-    "typescript": "~5.8.2",
-    "vite": "^6.2.3"
+    "typescript": "~5.8.2"
   }
 }

@@ -61,9 +61,13 @@ export class OrdersController extends BaseController {
       subtotal, discount, discountType, discountValue, taxAmount, totalAmount, status, items, notes, terms, quotationId 
     } = req.body;
     
+    const docNumber = (number && String(number).trim() !== '') 
+      ? String(number).trim() 
+      : await getAndIncrementNextNumber('order');
+
     return await prisma.order.create({
       data: {
-        number,
+        number: docNumber,
         customerId,
         customerName,
         title,

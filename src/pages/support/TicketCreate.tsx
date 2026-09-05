@@ -64,34 +64,32 @@ export default function TicketCreatePage() {
   });
 
   useEffect(() => {
-    const savedCategories = localStorage.getItem("support_categories");
-    let activeCategories: any[] = [];
-    
-    if (savedCategories) {
+    const loadCategories = async () => {
       try {
-        const parsed = JSON.parse(savedCategories);
-        if (Array.isArray(parsed)) {
-          activeCategories = parsed.filter((c: any) => c.active);
+        const res = await api.get('/categories?type=support');
+        if (res.success && Array.isArray(res.data) && res.data.length > 0) {
+          const activeList = res.data.filter((c: any) => c.isActive !== false);
+          setCategories(activeList);
+          if (!formData.category && activeList.length > 0) {
+            setFormData(prev => ({ ...prev, category: activeList[0].name }));
+          }
+        } else {
+          const defaults = [
+            { id: "cat_1", name: "Technical Support", active: true },
+            { id: "cat_2", name: "Billing & Finance", active: true },
+            { id: "cat_3", name: "Product Training", active: true },
+            { id: "cat_4", name: "Feature Requests", active: true },
+          ];
+          setCategories(defaults);
+          if (!formData.category) {
+            setFormData(prev => ({ ...prev, category: defaults[0].name }));
+          }
         }
       } catch (e) {
-        console.error("Failed to parse categories", e);
+        console.error("Failed to load categories", e);
       }
-    }
-
-    // Fallback to minimal seed if empty to avoid broken UI
-    if (activeCategories.length === 0) {
-      activeCategories = [
-        { id: "cat_1", name: "Technical Support", active: true },
-        { id: "cat_2", name: "Billing & Finance", active: true },
-        { id: "cat_3", name: "Product Training", active: true },
-        { id: "cat_4", name: "Feature Requests", active: true },
-      ];
-    }
-
-    setCategories(activeCategories);
-    if (!formData.category && activeCategories.length > 0) {
-      setFormData(prev => ({ ...prev, category: activeCategories[0].name }));
-    }
+    };
+    loadCategories();
   }, []);
 
   useEffect(() => {

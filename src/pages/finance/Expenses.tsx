@@ -531,14 +531,26 @@ export default function ExpensesPage() {
                           <td className="px-6 py-5 text-right">
                              <div className="flex items-center justify-end gap-1">
                                 {e.status?.toLowerCase() !== 'approved' && (
-                                  <Button 
-                                    variant="ghost" 
-                                    size="sm" 
-                                    onClick={() => handleApprove(e.id)}
-                                    className="h-8 px-2 text-emerald-600 hover:bg-emerald-50 text-xs font-bold"
-                                  >
-                                     Approve
-                                  </Button>
+                                  <>
+                                    <Button 
+                                      variant="ghost" 
+                                      size="sm" 
+                                      onClick={() => handleApprove(e.id)}
+                                      className="h-8 px-2 text-emerald-600 hover:bg-emerald-50 text-xs font-bold"
+                                    >
+                                       Approve
+                                    </Button>
+                                    {e.status?.toLowerCase() !== 'rejected' && (
+                                      <Button 
+                                        variant="ghost" 
+                                        size="sm" 
+                                        onClick={() => setExpenseToReject(e.id)}
+                                        className="h-8 px-2 text-amber-600 hover:bg-amber-50 text-xs font-bold"
+                                      >
+                                         Reject
+                                      </Button>
+                                    )}
+                                  </>
                                 )}
                                 <Button 
                                   variant="ghost" 

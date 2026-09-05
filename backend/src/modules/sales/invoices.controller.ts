@@ -127,9 +127,13 @@ export class InvoicesController extends BaseController {
       amount, discount, discountType, discountValue, taxAmount, totalAmount, status, items, notes, terms, orderId 
     } = req.body;
     
+    const docNumber = (number && String(number).trim() !== '') 
+      ? String(number).trim() 
+      : await getAndIncrementNextNumber('invoice');
+
     return await prisma.invoice.create({
       data: {
-        number,
+        number: docNumber,
         customerId,
         customerName,
         issueDate: (issueDate && issueDate !== "") ? new Date(issueDate) : new Date(),
@@ -231,7 +235,7 @@ export class InvoicesController extends BaseController {
           receiptNumber,
           amount: paymentAmount,
           date: date ? new Date(date) : new Date(),
-          method,
+          method: method || 'Bank Transfer',
           note,
           reference,
           customerName: invoice.customerName,

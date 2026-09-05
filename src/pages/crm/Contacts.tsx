@@ -423,7 +423,30 @@ export default function ContactsPage() {
   };
 
   const handleExport = () => {
-    toast.success("Exporting contacts report...");
+    if (contacts.length === 0) {
+      toast.error("No contacts to export");
+      return;
+    }
+    const headers = ["First Name", "Last Name", "Email", "Phone", "Designation", "Department", "Customer", "Status"];
+    const rows = contacts.map(c => [
+      `"${(c.firstName || '').replace(/"/g, '""')}"`,
+      `"${(c.lastName || '').replace(/"/g, '""')}"`,
+      `"${(c.email || '').replace(/"/g, '""')}"`,
+      `"${(c.phone || '').replace(/"/g, '""')}"`,
+      `"${(c.designation || '').replace(/"/g, '""')}"`,
+      `"${(c.department || '').replace(/"/g, '""')}"`,
+      `"${(c.customer?.companyName || c.customer?.name || '').replace(/"/g, '""')}"`,
+      `"${(c.status || '').replace(/"/g, '""')}"`
+    ]);
+    const csvContent = "data:text/csv;charset=utf-8," + [headers.join(","), ...rows.map(e => e.join(","))].join("\n");
+    const encodedUri = encodeURI(csvContent);
+    const link = document.createElement("a");
+    link.setAttribute("href", encodedUri);
+    link.setAttribute("download", `contacts_${new Date().toISOString().split('T')[0]}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    toast.success("Contacts exported successfully");
   };
 
   return (
@@ -448,14 +471,12 @@ export default function ContactsPage() {
           )}
           <Dialog open={isContactModalOpen} onOpenChange={(open) => !open && handleCloseModal()}>
             {can('contact.create') && (
-              <DialogTrigger 
-                render={
-                  <Button onClick={openCreateModal} className="bg-blue-600 hover:bg-blue-700 text-white font-bold h-10 px-4 rounded-lg shadow-premium gap-2">
-                    <Plus className="h-4 w-4" />
-                    <span>Add Contact</span>
-                  </Button>
-                }
-              />
+              <DialogTrigger asChild>
+                <Button onClick={openCreateModal} className="bg-blue-600 hover:bg-blue-700 text-white font-bold h-10 px-4 rounded-lg shadow-premium gap-2">
+                  <Plus className="h-4 w-4" />
+                  <span>Add Contact</span>
+                </Button>
+              </DialogTrigger>
             )}
             <DialogContent 
               showCloseButton={false} 

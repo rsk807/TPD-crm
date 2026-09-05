@@ -65,6 +65,8 @@ export default function LedgerPage() {
   const [totalRecords, setTotalRecords] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
 
+  const [summary, setSummary] = useState<{ totalCredit: number; totalDebit: number; netCashFlow: number } | null>(null);
+
   const loadLedger = useCallback(async () => {
     try {
       setLoading(true);
@@ -79,6 +81,9 @@ export default function LedgerPage() {
       if (res.success && res.data) {
         const items = res.data.items || (Array.isArray(res.data) ? res.data : []);
         setLedgerEntries(items);
+        if (res.data.summary) {
+          setSummary(res.data.summary);
+        }
         if (res.data.pagination) {
           setTotalRecords(res.data.pagination.total);
           setTotalPages(res.data.pagination.pages || 1);
@@ -107,17 +112,20 @@ export default function LedgerPage() {
     );
   }, [ledgerEntries, searchQuery]);
 
-  const totalCredits = useMemo(() => 
-    filteredEntries.reduce((sum, item) => sum + (Number(item.credit) || 0), 0),
-    [filteredEntries]
-  );
+  const totalCredits = useMemo(() => {
+    if (!searchQuery && summary) return summary.totalCredit;
+    return filteredEntries.reduce((sum, item) => sum + (Number(item.credit) || 0), 0);
+  }, [filteredEntries, summary, searchQuery]);
 
-  const totalDebits = useMemo(() => 
-    filteredEntries.reduce((sum, item) => sum + (Number(item.debit) || 0), 0),
-    [filteredEntries]
-  );
+  const totalDebits = useMemo(() => {
+    if (!searchQuery && summary) return summary.totalDebit;
+    return filteredEntries.reduce((sum, item) => sum + (Number(item.debit) || 0), 0);
+  }, [filteredEntries, summary, searchQuery]);
 
-  const netCashFlow = totalCredits - totalDebits;
+  const netCashFlow = useMemo(() => {
+    if (!searchQuery && summary) return summary.netCashFlow;
+    return totalCredits - totalDebits;
+  }, [totalCredits, totalDebits, summary, searchQuery]);
 
   const clearFilters = () => {
     setSelectedType("all");

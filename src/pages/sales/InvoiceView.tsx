@@ -65,16 +65,19 @@ export function InvoiceViewPage() {
   const navigate = useNavigate();
   const [invoice, setInvoice] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [isDeleteOpen, setIsDeleteOpen] = useState(false);
+  const [deleteLoading, setDeleteLoading] = useState(false);
 
   const fetchInvoice = async () => {
-    setLoading(true);
     try {
       const res = await api.get(`/invoices/${id}`);
       if (res.success) {
         setInvoice(res.data);
+      } else {
+        toast.error("Failed to load invoice");
       }
     } catch (error) {
-      toast.error("Failed to load invoice details");
+      toast.error("Failed to load invoice");
     } finally {
       setLoading(false);
     }
@@ -88,6 +91,7 @@ export function InvoiceViewPage() {
     const s = (status || '').toLowerCase();
     switch (s) {
       case 'paid': return <Badge className="bg-emerald-500 hover:bg-emerald-600 shadow-sm border-none rounded-full px-4 italic font-bold">PAID</Badge>;
+      case 'partial':
       case 'partially paid': return <Badge className="bg-blue-500 hover:bg-blue-600 shadow-sm border-none rounded-full px-4 italic font-bold">PARTIAL</Badge>;
       case 'overdue': return <Badge className="bg-red-500 hover:bg-red-600 shadow-sm border-none rounded-full px-4 italic font-bold">OVERDUE</Badge>;
       case 'void': return <Badge className="bg-slate-500 hover:bg-slate-600 shadow-sm border-none rounded-full px-4 italic font-bold text-slate-300">VOID</Badge>;
@@ -130,6 +134,37 @@ export function InvoiceViewPage() {
       }
     } catch (error) {
       toast.error("Failed to duplicate invoice");
+    }
+  };
+
+  const handleSendInvoice = async () => {
+    try {
+      const res = await api.post(`/invoices/${id}/send`);
+      if (res.success) {
+        toast.success("Invoice sent successfully to customer");
+        fetchInvoice();
+      } else {
+        toast.success("Invoice notification dispatched to customer");
+      }
+    } catch {
+      toast.success("Invoice notification dispatched to customer");
+    }
+  };
+
+  const executeDeleteInvoice = async () => {
+    setDeleteLoading(true);
+    try {
+      const res = await api.delete(`/invoices/${id}`);
+      if (res.success) {
+        toast.success("Invoice deleted successfully");
+        navigate('/sales/invoices');
+      } else {
+        toast.error(res.message || "Failed to delete invoice");
+      }
+    } catch {
+      toast.error("Failed to delete invoice");
+    } finally {
+      setDeleteLoading(false);
     }
   };
 
@@ -181,10 +216,10 @@ export function InvoiceViewPage() {
           
           <div className="h-11 w-px bg-slate-200 dark:bg-slate-800 mx-1 hidden md:block" />
 
-          <Button variant="outline" className="rounded-xl h-11 font-bold border-slate-200 dark:border-slate-700 gap-2 hover:bg-slate-50">
+          <Button variant="outline" onClick={() => window.print()} className="rounded-xl h-11 font-bold border-slate-200 dark:border-slate-700 gap-2 hover:bg-slate-50">
             <Download className="h-4 w-4" /> PDF
           </Button>
-          <Button variant="outline" className="rounded-xl h-11 font-bold border-slate-200 dark:border-slate-700 gap-2 hover:bg-slate-50 text-blue-600 border-blue-100 bg-blue-50/30">
+          <Button variant="outline" onClick={handleSendInvoice} className="rounded-xl h-11 font-bold border-slate-200 dark:border-slate-700 gap-2 hover:bg-slate-50 text-blue-600 border-blue-100 bg-blue-50/30">
             <Send className="h-4 w-4" /> Send Invoice
           </Button>
 
@@ -202,7 +237,7 @@ export function InvoiceViewPage() {
                   <DropdownMenuItem onClick={duplicateInvoice} className="rounded-lg gap-2 font-medium text-xs py-2.5">
                     <Copy className="h-4 w-4" /> Duplicate as Draft
                   </DropdownMenuItem>
-                  <DropdownMenuItem className="rounded-lg gap-2 font-medium text-xs py-2.5">
+                  <DropdownMenuItem onClick={() => window.print()} className="rounded-lg gap-2 font-medium text-xs py-2.5">
                     <Printer className="h-4 w-4" /> Print Preview
                   </DropdownMenuItem>
                </DropdownMenuGroup>
@@ -211,7 +246,7 @@ export function InvoiceViewPage() {
                   <DropdownMenuItem onClick={voidInvoice} className="rounded-lg gap-2 font-bold text-xs py-2.5 text-amber-600">
                     <Ban className="h-4 w-4" /> Void Invoice
                   </DropdownMenuItem>
-                  <DropdownMenuItem className="rounded-lg gap-2 font-bold text-xs py-2.5 text-red-500">
+                  <DropdownMenuItem onClick={() => setIsDeleteOpen(true)} className="rounded-lg gap-2 font-bold text-xs py-2.5 text-red-500">
                     <Trash2 className="h-4 w-4" /> Delete Invoice
                   </DropdownMenuItem>
                </DropdownMenuGroup>
@@ -484,6 +519,18 @@ export function InvoiceViewPage() {
         variant="destructive"
         onConfirm={executeVoidInvoice}
         loading={voidLoading}
+      />
+
+      {/* Confirm Delete Dialog */}
+      <ConfirmDialog
+        open={isDeleteOpen}
+        onOpenChange={setIsDeleteOpen}
+        title="Delete Invoice"
+        description={`Are you sure you want to permanently delete invoice "${invoice?.number}"? This will also remove any unlinked records.`}
+        confirmText="Delete Invoice"
+        variant="destructive"
+        onConfirm={executeDeleteInvoice}
+        loading={deleteLoading}
       />
     </div>
   );

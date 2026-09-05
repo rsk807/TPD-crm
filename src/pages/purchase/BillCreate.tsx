@@ -29,9 +29,7 @@ import {
   SelectTrigger, 
   SelectValue 
 } from "@/components/ui/select";
-import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
-import { getStorageData } from "@/lib/safe-storage";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
@@ -298,7 +296,7 @@ export default function BillCreatePage() {
       const product = products.find(p => p.id === value);
       if (product) {
         item.productName = product.name;
-        item.unitPrice = product.unitPrice;
+        item.unitPrice = product.costPrice ?? product.unitPrice ?? 0;
         item.description = product.description || "";
       }
     }
@@ -347,23 +345,6 @@ export default function BillCreatePage() {
         toast.success("Bill created successfully");
       }
 
-      // Sync with localStorage for Ledger
-      const currentBill = { 
-        ...payload, 
-        id: billId, 
-        status: markAsPaid ? "paid" : (payload.status || "unpaid"),
-        updatedAt: new Date().toISOString() 
-      };
-      
-      const savedBills = getStorageData<any>("purchase_bills");
-      let newBills;
-      if (isEdit) {
-        newBills = savedBills.map((b: any) => b.id === id ? currentBill : b);
-      } else {
-        newBills = [currentBill, ...savedBills];
-      }
-      localStorage.setItem("purchase_bills", JSON.stringify(newBills));
-
       if (markAsPaid && billId) {
         const paymentPayload = {
             amount: totals.totalAmount,
@@ -372,11 +353,6 @@ export default function BillCreatePage() {
             notes: "Initial payment at creation"
         };
         await api.post(`/purchase/bills/${billId}/payments`, paymentPayload);
-        
-        // Sync payment to localStorage too
-        const savedPayments = getStorageData<any>("purchase_bill_payments");
-        localStorage.setItem("purchase_bill_payments", JSON.stringify([{ ...paymentPayload, billId, billNumber: formData.number, id: `PAY-${Date.now()}` }, ...savedPayments]));
-        
         toast.success("Bill marked as paid");
       }
 

@@ -5,7 +5,7 @@ import { validate } from '../../middleware/validate.middleware.js';
 import { loginSchema } from '../../validators/auth.validator.js';
 import { authMiddleware } from '../../middleware/auth.middleware.js';
 
-import { authRateLimiter } from '../../middleware/rate-limit.middleware.js';
+import { authRateLimiter } from '../../middleware/security.middleware.js';
 
 const router = Router();
 const controller = new AuthController();

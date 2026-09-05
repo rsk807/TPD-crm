@@ -273,6 +273,14 @@ export class DashboardController extends BaseController {
       revenue,
     }));
 
+    const recentActivity = await prisma.auditLog.findMany({
+      take: 6,
+      orderBy: { createdAt: 'desc' },
+      include: {
+        user: { select: { firstName: true, lastName: true } }
+      }
+    });
+
     return {
       stats: {
         revenueMTD: totalRevenuePaid._sum?.totalAmount || 0,
@@ -300,7 +308,14 @@ export class DashboardController extends BaseController {
         id: c.customerId,
         revenue: c._sum?.totalAmount || 0
       })),
-      overdueInvoicesList: overdueInvoicesList
+      overdueInvoicesList: overdueInvoicesList,
+      recentActivity: recentActivity.map(a => ({
+        id: a.id,
+        action: a.action,
+        entity: a.entity,
+        user: a.user ? `${a.user.firstName} ${a.user.lastName}` : (a.userName || 'System User'),
+        createdAt: a.createdAt
+      }))
     };
   });
 }
