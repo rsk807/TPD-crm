@@ -46,6 +46,7 @@ export function CreateDepartmentDialog({
         name: trimmedName,
         description: description.trim() || undefined,
         isActive,
+        status: isActive ? "Active" : "Inactive",
       });
 
       if (res.success && res.data) {
@@ -71,7 +72,10 @@ export function CreateDepartmentDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[480px] p-6 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xl">
+      <DialogContent 
+        overlayClassName="z-[200] bg-black/50 backdrop-blur-xs"
+        className="z-[210] sm:max-w-[480px] p-6 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xl"
+      >
         <form onSubmit={handleSubmit} className="space-y-5">
           <div className="flex items-center gap-3 border-b border-slate-100 dark:border-slate-800 pb-4">
             <div className="h-10 w-10 rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0 border border-blue-200 dark:border-blue-900/50">

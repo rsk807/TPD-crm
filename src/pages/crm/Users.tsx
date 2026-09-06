@@ -217,7 +217,10 @@ export default function UsersPage() {
         setDepartments(dRes.data);
         registerGlobalEntities(dRes.data, 'department');
       }
-      if (lRes.success) setLocations(lRes.data);
+      if (lRes.success && lRes.data) {
+        setLocations(lRes.data);
+        registerGlobalEntities(lRes.data);
+      }
     } catch (error) {
       console.error("Metadata fetch error:", error);
     }
@@ -249,13 +252,30 @@ export default function UsersPage() {
   };
 
   const handleCreateUser = async () => {
-    if (!userForm.email || !userForm.firstName || !userForm.employeeCode) {
+    if (!userForm.email?.trim() || !userForm.firstName?.trim() || !userForm.employeeCode?.trim()) {
       toast.error("Please fill required fields (First Name, Employee Code, Email)");
+      return;
+    }
+    if (userForm.password && userForm.password.length < 8) {
+      toast.error("Password must be at least 8 characters long");
       return;
     }
     setSubmitting(true);
     try {
-      const res = await api.post("/users", userForm);
+      const payload = {
+        ...userForm,
+        firstName: userForm.firstName.trim(),
+        lastName: userForm.lastName.trim(),
+        email: userForm.email.trim(),
+        employeeCode: userForm.employeeCode.trim(),
+        password: userForm.password?.trim() || undefined,
+        departmentId: userForm.departmentId && userForm.departmentId !== "none" ? userForm.departmentId : null,
+        locationId: userForm.locationId && userForm.locationId !== "none" ? userForm.locationId : null,
+        reportingManagerId: userForm.reportingManagerId && userForm.reportingManagerId !== "none" ? userForm.reportingManagerId : null,
+        approverId: userForm.approverId && userForm.approverId !== "none" ? userForm.approverId : null,
+        roleIds: userForm.roleIds || [],
+      };
+      const res = await api.post("/users", payload);
       if (res.success) {
         toast.success("User created successfully");
         await fetchUsers(false);
@@ -272,7 +292,7 @@ export default function UsersPage() {
   };
 
   const handleUpdateUser = async () => {
-    if (!userForm.email || !userForm.firstName) {
+    if (!userForm.email?.trim() || !userForm.firstName?.trim()) {
       toast.error("Please fill required fields (First Name, Email)");
       return;
     }
@@ -283,9 +303,27 @@ export default function UsersPage() {
       return;
     }
 
+    if (userForm.password && userForm.password.length < 8) {
+      toast.error("Password must be at least 8 characters long");
+      return;
+    }
+
     setSubmitting(true);
     try {
-      const res = await api.put(`/users/${userId}`, userForm);
+      const payload = {
+        ...userForm,
+        firstName: userForm.firstName.trim(),
+        lastName: userForm.lastName.trim(),
+        email: userForm.email.trim(),
+        employeeCode: userForm.employeeCode?.trim() || undefined,
+        password: userForm.password?.trim() || undefined,
+        departmentId: userForm.departmentId && userForm.departmentId !== "none" ? userForm.departmentId : null,
+        locationId: userForm.locationId && userForm.locationId !== "none" ? userForm.locationId : null,
+        reportingManagerId: userForm.reportingManagerId && userForm.reportingManagerId !== "none" ? userForm.reportingManagerId : null,
+        approverId: userForm.approverId && userForm.approverId !== "none" ? userForm.approverId : null,
+        roleIds: userForm.roleIds || [],
+      };
+      const res = await api.put(`/users/${userId}`, payload);
       if (res.success) {
         toast.success("User updated successfully");
         await fetchUsers(false);
@@ -551,6 +589,7 @@ export default function UsersPage() {
                 />
                 <DialogContent 
                   showCloseButton={false} 
+                  overlayClassName="z-[90] bg-black/60 backdrop-blur-xs"
                   className="sm:max-w-none w-[92vw] lg:w-[980px] h-[90vh] max-h-[820px] rounded-2xl dark:bg-[#1a1619] dark:border-slate-800 overflow-hidden p-0 flex flex-col border-none shadow-2xl z-[100]"
                 >
                    <UserForm 
@@ -858,8 +897,13 @@ export default function UsersPage() {
         open={isCreateDeptOpen}
         onOpenChange={setIsCreateDeptOpen}
         onCreated={(dept) => {
-          setDepartments((prev) => [...prev, dept]);
+          setDepartments((prev) => {
+            if (prev.some(d => d.id === dept.id)) return prev;
+            return [...prev, dept];
+          });
           setUserForm((prev) => ({ ...prev, departmentId: dept.id }));
+          registerGlobalEntities([dept], 'department');
+          fetchMetadata();
         }}
       />
 
@@ -868,8 +912,13 @@ export default function UsersPage() {
         open={isCreateLocOpen}
         onOpenChange={setIsCreateLocOpen}
         onCreated={(loc) => {
-          setLocations((prev) => [...prev, loc]);
+          setLocations((prev) => {
+            if (prev.some(l => l.id === loc.id)) return prev;
+            return [...prev, loc];
+          });
           setUserForm((prev) => ({ ...prev, locationId: loc.id }));
+          registerGlobalEntities([loc]);
+          fetchMetadata();
         }}
       />
     </div>
@@ -1029,19 +1078,21 @@ function UserForm({
                     <button 
                       type="button" 
                       onClick={onAddDepartment}
-                      className="text-[10px] font-bold text-blue-600 dark:text-blue-400 hover:underline"
+                      className="text-[10px] font-bold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
                     >
                       + Add New
                     </button>
                   )}
                 </div>
                 <Select value={formData.departmentId || "none"} onValueChange={(val) => setFormData({ ...formData, departmentId: val === "none" ? "" : val })}>
-                  <SelectTrigger className="h-11 rounded-md border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900">
+                  <SelectTrigger className="w-full h-11 rounded-md border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900">
                     <SelectValue placeholder="Select Department">
-                      {departments.find(d => d.id === formData.departmentId)?.name || "Select Department"}
+                      {formData.departmentId && formData.departmentId !== "none"
+                        ? (departments.find(d => d.id === formData.departmentId)?.name || "Select Department")
+                        : undefined}
                     </SelectValue>
                   </SelectTrigger>
-                  <SelectContent className="max-h-[250px]">
+                  <SelectContent className="max-h-[250px] z-[10001]">
                     <SelectItem value="none">None / Unassigned</SelectItem>
                     {departments.map(d => (
                       <SelectItem key={d.id} value={d.id}>{d.name}</SelectItem>
@@ -1054,11 +1105,12 @@ function UserForm({
               <div className="space-y-1.5">
                 <Label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Reporting Manager</Label>
                 <Select value={formData.reportingManagerId || "none"} onValueChange={(val) => setFormData({ ...formData, reportingManagerId: val === "none" ? "" : val })}>
-                  <SelectTrigger className="h-11 rounded-md border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900">
+                  <SelectTrigger className="w-full h-11 rounded-md border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900">
                     <SelectValue placeholder="Select Reporting Manager">
                       {(() => {
+                        if (!formData.reportingManagerId || formData.reportingManagerId === "none") return undefined;
                         const mgr = allUsers.find(u => u.id === formData.reportingManagerId);
-                        if (!mgr) return "None / Direct Reporting";
+                        if (!mgr) return undefined;
                         const name = `${mgr.firstName || ''} ${mgr.lastName || ''}`.trim() || mgr.email;
                         const roleName = mgr.roles?.[0]?.name || mgr.designation || 'Staff';
                         const deptName = mgr.department?.name || 'General';
@@ -1066,7 +1118,7 @@ function UserForm({
                       })()}
                     </SelectValue>
                   </SelectTrigger>
-                  <SelectContent className="max-h-[250px]">
+                  <SelectContent className="max-h-[250px] z-[10001]">
                     <SelectItem value="none">None / Direct Reporting</SelectItem>
                     {getActiveUsers(allUsers).filter(u => u.id !== formData.id).map(u => {
                       const name = `${u.firstName || ''} ${u.lastName || ''}`.trim() || u.email;
@@ -1086,11 +1138,12 @@ function UserForm({
               <div className="space-y-1.5">
                 <Label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Designated Approver</Label>
                 <Select value={formData.approverId || "none"} onValueChange={(val) => setFormData({ ...formData, approverId: val === "none" ? "" : val })}>
-                  <SelectTrigger className="h-11 rounded-md border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900">
+                  <SelectTrigger className="w-full h-11 rounded-md border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900">
                     <SelectValue placeholder="Select Designated Approver">
                       {(() => {
+                        if (!formData.approverId || formData.approverId === "none") return undefined;
                         const appr = allUsers.find(u => u.id === formData.approverId);
-                        if (!appr) return "None / System Admin Default";
+                        if (!appr) return undefined;
                         const name = `${appr.firstName || ''} ${appr.lastName || ''}`.trim() || appr.email;
                         const roleName = appr.roles?.[0]?.name || appr.designation || 'Approver';
                         const deptName = appr.department?.name || 'General';
@@ -1098,7 +1151,7 @@ function UserForm({
                       })()}
                     </SelectValue>
                   </SelectTrigger>
-                  <SelectContent className="max-h-[250px]">
+                  <SelectContent className="max-h-[250px] z-[10001]">
                     <SelectItem value="none">None / System Admin Default</SelectItem>
                     {getActiveUsers(allUsers).filter(u => u.id !== formData.id).map(u => {
                       const name = `${u.firstName || ''} ${u.lastName || ''}`.trim() || u.email;
@@ -1123,19 +1176,21 @@ function UserForm({
                     <button 
                       type="button" 
                       onClick={onAddLocation}
-                      className="text-[10px] font-bold text-blue-600 dark:text-blue-400 hover:underline"
+                      className="text-[10px] font-bold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
                     >
                       + Add Custom
                     </button>
                   )}
                 </div>
                 <Select value={formData.locationId || "none"} onValueChange={(val) => setFormData({ ...formData, locationId: val === "none" ? "" : val })}>
-                  <SelectTrigger className="h-11 rounded-md border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900">
+                  <SelectTrigger className="w-full h-11 rounded-md border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900">
                     <SelectValue placeholder="Select Office / Station">
-                      {locations.find(l => l.id === formData.locationId)?.name || "Select Office / Station"}
+                      {formData.locationId && formData.locationId !== "none"
+                        ? (locations.find(l => l.id === formData.locationId)?.name || "Select Office / Station")
+                        : undefined}
                     </SelectValue>
                   </SelectTrigger>
-                  <SelectContent className="max-h-[250px]">
+                  <SelectContent className="max-h-[250px] z-[10001]">
                     <SelectItem value="none">None / Unassigned</SelectItem>
                     {locations.map(l => (
                       <SelectItem key={l.id} value={l.id}>
@@ -1153,12 +1208,12 @@ function UserForm({
               <div className="space-y-1.5">
                 <Label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Preferred Timezone</Label>
                 <Select value={formData.timezone || "Asia/Kolkata"} onValueChange={(val) => setFormData({ ...formData, timezone: val })}>
-                  <SelectTrigger className="h-11 rounded-md border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900">
+                  <SelectTrigger className="w-full h-11 rounded-md border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900">
                     <SelectValue placeholder="Select Timezone">
                       {TIMEZONE_OPTIONS.find(t => t.value === (formData.timezone || "Asia/Kolkata"))?.label || "India Standard Time (IST)"}
                     </SelectValue>
                   </SelectTrigger>
-                  <SelectContent className="max-h-[250px]">
+                  <SelectContent className="max-h-[250px] z-[10001]">
                     {TIMEZONE_OPTIONS.map(tz => (
                       <SelectItem key={tz.value} value={tz.value}>
                         <div className="flex items-center justify-between gap-4">

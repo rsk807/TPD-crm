@@ -27,6 +27,10 @@ export const errorMiddleware = (
       message = 'The document number already exists. Please refresh or use a different number.';
     } else if (targets.includes('email')) {
       message = 'A user with this email already exists.';
+    } else if (targets.includes('employeeCode')) {
+      message = 'A user with this employee code already exists.';
+    } else if (targets.includes('name')) {
+      message = 'A record with this name already exists.';
     }
   }
 

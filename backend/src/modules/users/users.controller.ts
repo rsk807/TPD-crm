@@ -137,15 +137,45 @@ export class UsersController extends BaseController {
     const data = pickWritable(req.body);
 
     if (!data.email) fail(HttpStatus.BAD_REQUEST, 'Email is required');
+    if (!data.firstName) fail(HttpStatus.BAD_REQUEST, 'First name is required');
     if (password && password.length < 8) fail(HttpStatus.BAD_REQUEST, 'Password must be at least 8 characters');
 
-    await assertMayAssign(req, roleIds);
+    const cleanRoleIds = (Array.isArray(roleIds) ? roleIds : [])
+      .filter((rid: any) => typeof rid === 'string' && rid.trim().length > 0);
+
+    await assertMayAssign(req, cleanRoleIds);
+
+    let connectRoles: { id: string }[] = [];
+    if (cleanRoleIds.length > 0) {
+      const existingRoles = await prisma.role.findMany({
+        where: { id: { in: cleanRoleIds } },
+        select: { id: true }
+      });
+      connectRoles = existingRoles.map(r => ({ id: r.id }));
+    }
+
+    if (data.departmentId) {
+      const dept = await prisma.department.findUnique({ where: { id: data.departmentId }, select: { id: true } });
+      if (!dept) data.departmentId = null;
+    }
+    if (data.locationId) {
+      const loc = await prisma.location.findUnique({ where: { id: data.locationId }, select: { id: true } });
+      if (!loc) data.locationId = null;
+    }
+    if (data.reportingManagerId) {
+      const mgr = await prisma.user.findUnique({ where: { id: data.reportingManagerId }, select: { id: true } });
+      if (!mgr) data.reportingManagerId = null;
+    }
+    if (data.approverId) {
+      const appr = await prisma.user.findUnique({ where: { id: data.approverId }, select: { id: true } });
+      if (!appr) data.approverId = null;
+    }
 
     const user = await prisma.user.create({
       data: {
         ...data,
         password: await bcrypt.hash(password || 'Welcome@123', 10),
-        roles: { connect: (roleIds ?? []).map((rid: string) => ({ id: rid })) }
+        roles: { connect: connectRoles }
       },
       select: { ...USER_SELECT, roles: true }
     });
@@ -166,16 +196,40 @@ export class UsersController extends BaseController {
       updateData.password = await bcrypt.hash(password, 10);
     }
 
+    if (updateData.departmentId) {
+      const dept = await prisma.department.findUnique({ where: { id: updateData.departmentId }, select: { id: true } });
+      if (!dept) updateData.departmentId = null;
+    }
+    if (updateData.locationId) {
+      const loc = await prisma.location.findUnique({ where: { id: updateData.locationId }, select: { id: true } });
+      if (!loc) updateData.locationId = null;
+    }
+    if (updateData.reportingManagerId) {
+      const mgr = await prisma.user.findUnique({ where: { id: updateData.reportingManagerId }, select: { id: true } });
+      if (!mgr) updateData.reportingManagerId = null;
+    }
+    if (updateData.approverId) {
+      const appr = await prisma.user.findUnique({ where: { id: updateData.approverId }, select: { id: true } });
+      if (!appr) updateData.approverId = null;
+    }
+
     if (roleIds) {
-      await assertMayAssign(req, roleIds);
+      const cleanRoleIds = (Array.isArray(roleIds) ? roleIds : [])
+        .filter((rid: any) => typeof rid === 'string' && rid.trim().length > 0);
+
+      await assertMayAssign(req, cleanRoleIds);
 
       // Demoting away from Super Admin, or disabling the account, must not lock everyone out.
       const keepsSuperAdmin = (await prisma.role.findMany({
-        where: { id: { in: roleIds } }, select: { name: true },
+        where: { id: { in: cleanRoleIds } }, select: { name: true },
       })).some(r => SUPER_ROLES.includes(r.name.toLowerCase()));
 
       if (!keepsSuperAdmin) await assertNotLastSuperAdmin(targetId, 'demoted');
-      updateData.roles = { set: roleIds.map((rid: string) => ({ id: rid })) };
+      const existingRoles = await prisma.role.findMany({
+        where: { id: { in: cleanRoleIds } },
+        select: { id: true }
+      });
+      updateData.roles = { set: existingRoles.map(r => ({ id: r.id })) };
     }
 
     if (updateData.isActive === false || updateData.loginAccess === false) {

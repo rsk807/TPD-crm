@@ -15,22 +15,24 @@ export class DepartmentsController extends BaseController {
   });
 
   create = this.handleRequest(async (req: Request) => {
-    const { id, status, ...data } = req.body;
+    const { id, status, isActive, ...data } = req.body;
+    const active = typeof isActive === 'boolean' ? isActive : (status ? status === 'Active' : true);
     return await prisma.department.create({
       data: {
         ...data,
-        isActive: status === 'Active'
+        isActive: active
       }
     });
   });
 
   update = this.handleRequest(async (req: Request) => {
-    const { id, status, ...data } = req.body;
+    const { id, status, isActive, ...data } = req.body;
+    const active = typeof isActive === 'boolean' ? isActive : (status ? status === 'Active' : true);
     return await prisma.department.update({
       where: { id: req.params.id },
       data: {
         ...data,
-        isActive: status === 'Active'
+        isActive: active
       }
     });
   });

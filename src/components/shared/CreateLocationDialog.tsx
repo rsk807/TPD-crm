@@ -62,6 +62,7 @@ export function CreateLocationDialog({
         name: trimmedName,
         address: fullAddress,
         status: "Active",
+        isActive: true,
       });
 
       if (res.success && res.data) {
@@ -87,7 +88,10 @@ export function CreateLocationDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[480px] p-6 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xl">
+      <DialogContent 
+        overlayClassName="z-[200] bg-black/50 backdrop-blur-xs"
+        className="z-[210] sm:max-w-[480px] p-6 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xl"
+      >
         <form onSubmit={handleSubmit} className="space-y-5">
           <div className="flex items-center gap-3 border-b border-slate-100 dark:border-slate-800 pb-4">
             <div className="h-10 w-10 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0 border border-indigo-200 dark:border-indigo-900/50">
