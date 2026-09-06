@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import { 
   Plus, 
   Search, 
@@ -195,7 +195,12 @@ export default function UsersPage() {
     fetchUsers(true);
   }, [statusFilter, roleFilter, deptFilter, locFilter]);
 
+  const isFirstSearch = useRef(true);
   useEffect(() => {
+    if (isFirstSearch.current) {
+      isFirstSearch.current = false;
+      return;
+    }
     const timer = setTimeout(() => {
       fetchUsers();
     }, 500); // Debounce search
@@ -472,6 +477,7 @@ export default function UsersPage() {
   };
 
   const handleCloseModal = () => {
+    if (isCreateDeptOpen || isCreateLocOpen) return;
     setIsUserModalOpen(false);
     
     // Immediate cleanup of potential stuck styles and state
@@ -576,9 +582,14 @@ export default function UsersPage() {
                 </DialogContent>
               </Dialog>
 
-              <Dialog open={isUserModalOpen} onOpenChange={(open) => {
-                if (!open) handleCloseModal();
-              }}>
+              <Dialog 
+                open={isUserModalOpen} 
+                onOpenChange={(open) => {
+                  if (isCreateDeptOpen || isCreateLocOpen) return;
+                  if (!open) handleCloseModal();
+                }}
+                disablePointerDismissal={true}
+              >
                 <DialogTrigger
                   render={
                     <Button onClick={openCreateModal} className="bg-blue-600 hover:bg-blue-700 text-white font-bold h-10 px-4 rounded-lg shadow-premium gap-2">
@@ -606,6 +617,36 @@ export default function UsersPage() {
                     onAddDepartment={() => setIsCreateDeptOpen(true)}
                     onAddLocation={() => setIsCreateLocOpen(true)}
                     submitting={submitting}
+                   />
+
+                   {/* Add Department Dialog (Nested) */}
+                   <CreateDepartmentDialog
+                     open={isCreateDeptOpen}
+                     onOpenChange={setIsCreateDeptOpen}
+                     onCreated={(dept) => {
+                       setDepartments((prev) => {
+                         if (prev.some(d => d.id === dept.id)) return prev;
+                         return [...prev, dept];
+                       });
+                       setUserForm((prev) => ({ ...prev, departmentId: dept.id }));
+                       registerGlobalEntities([dept], 'department');
+                       fetchMetadata();
+                     }}
+                   />
+
+                   {/* Add Location Dialog (Nested) */}
+                   <CreateLocationDialog
+                     open={isCreateLocOpen}
+                     onOpenChange={setIsCreateLocOpen}
+                     onCreated={(loc) => {
+                       setLocations((prev) => {
+                         if (prev.some(l => l.id === loc.id)) return prev;
+                         return [...prev, loc];
+                       });
+                       setUserForm((prev) => ({ ...prev, locationId: loc.id }));
+                       registerGlobalEntities([loc]);
+                       fetchMetadata();
+                     }}
                    />
                 </DialogContent>
               </Dialog>
@@ -891,36 +932,6 @@ export default function UsersPage() {
         user={passwordResetUser}
         onSuccess={() => setPasswordResetUser(null)}
       />
-
-      {/* Add Department Dialog */}
-      <CreateDepartmentDialog
-        open={isCreateDeptOpen}
-        onOpenChange={setIsCreateDeptOpen}
-        onCreated={(dept) => {
-          setDepartments((prev) => {
-            if (prev.some(d => d.id === dept.id)) return prev;
-            return [...prev, dept];
-          });
-          setUserForm((prev) => ({ ...prev, departmentId: dept.id }));
-          registerGlobalEntities([dept], 'department');
-          fetchMetadata();
-        }}
-      />
-
-      {/* Add Location Dialog */}
-      <CreateLocationDialog
-        open={isCreateLocOpen}
-        onOpenChange={setIsCreateLocOpen}
-        onCreated={(loc) => {
-          setLocations((prev) => {
-            if (prev.some(l => l.id === loc.id)) return prev;
-            return [...prev, loc];
-          });
-          setUserForm((prev) => ({ ...prev, locationId: loc.id }));
-          registerGlobalEntities([loc]);
-          fetchMetadata();
-        }}
-      />
     </div>
   );
 }
@@ -1077,7 +1088,11 @@ function UserForm({
                   {onAddDepartment && (
                     <button 
                       type="button" 
-                      onClick={onAddDepartment}
+                      onClick={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        onAddDepartment();
+                      }}
                       className="text-[10px] font-bold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
                     >
                       + Add New
@@ -1175,7 +1190,11 @@ function UserForm({
                   {onAddLocation && (
                     <button 
                       type="button" 
-                      onClick={onAddLocation}
+                      onClick={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        onAddLocation();
+                      }}
                       className="text-[10px] font-bold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
                     >
                       + Add Custom

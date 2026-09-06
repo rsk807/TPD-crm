@@ -151,13 +151,6 @@ export default function DepartmentsPage() {
     fetchDepartments(true);
   }, []);
 
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      fetchDepartments();
-    }, 500);
-    return () => clearTimeout(timer);
-  }, [search]);
-
   const fetchDepartments = async (showLoader = false) => {
     if (showLoader) setLoading(true);
     try {
