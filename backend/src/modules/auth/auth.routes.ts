@@ -12,10 +12,12 @@ const controller = new AuthController();
 const resetController = new PasswordResetController();
 
 router.post('/login', authRateLimiter, validate(loginSchema), controller.login);
+router.get('/invitation/:token', authRateLimiter, controller.getInvitationDetails);
+router.post('/accept-invitation', authRateLimiter, controller.acceptInvitation);
 router.post('/logout', authMiddleware, controller.logout);
 router.get('/me', authMiddleware, controller.getMe);
 router.put('/profile', authMiddleware, controller.updateProfile);
-router.put('/change-password', authMiddleware, controller.changePassword);
+router.put('/change-password', authRateLimiter, authMiddleware, controller.changePassword);
 router.post('/upload-avatar', authMiddleware, controller.uploadAvatar);
 
 // Password Reset Workflow Endpoints

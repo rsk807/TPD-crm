@@ -2,6 +2,7 @@ import { Request } from 'express';
 import { BaseController } from '../../controllers/base.controller.js';
 import prisma from '../../prisma/index.js';
 import bcrypt from 'bcrypt';
+import crypto from 'node:crypto';
 import { SUPER_ROLES, PRIVILEGED_ROLES } from '../../permissions/index.js';
 import { AuthRequest } from '../../middleware/auth.middleware.js';
 import { HttpStatus } from '../../utils/response.js';
@@ -44,6 +45,17 @@ async function assertMayAssign(req: Request, roleIds?: string[]) {
   }
 }
 
+/** Only a Super Admin may modify, reset password of, deactivate, or delete a Super Admin account. */
+async function assertCanTouchTargetUser(req: Request, targetId: string) {
+  const target = await prisma.user.findUnique({ where: { id: targetId }, include: { roles: true } });
+  if (!target) fail(HttpStatus.NOT_FOUND, 'User not found');
+  const isTargetSuper = target!.roles.some(r => SUPER_ROLES.includes(r.name.toLowerCase()));
+  if (isTargetSuper && !(req as AuthRequest).user?.isSuperAdmin) {
+    fail(HttpStatus.FORBIDDEN, 'Only a Super Admin can modify or delete a Super Admin account.');
+  }
+  return target!;
+}
+
 /** Never let the last remaining Super Admin be demoted, disabled or deleted. */
 async function assertNotLastSuperAdmin(userId: string, action: string) {
   const target = await prisma.user.findUnique({ where: { id: userId }, include: { roles: true } });
@@ -55,7 +67,11 @@ async function assertNotLastSuperAdmin(userId: string, action: string) {
       id: { not: userId },
       deletedAt: null,
       isActive: true,
-      roles: { some: { name: { in: SUPER_ROLES } } },
+      roles: {
+        some: {
+          OR: SUPER_ROLES.map(r => ({ name: { equals: r, mode: 'insensitive' as const } })),
+        },
+      },
     },
   });
   if (remaining === 0) {
@@ -136,9 +152,13 @@ export class UsersController extends BaseController {
     const { password, roleIds } = req.body;
     const data = pickWritable(req.body);
 
-    if (!data.email) fail(HttpStatus.BAD_REQUEST, 'Email is required');
-    if (!data.firstName) fail(HttpStatus.BAD_REQUEST, 'First name is required');
-    if (password && password.length < 8) fail(HttpStatus.BAD_REQUEST, 'Password must be at least 8 characters');
+    if (!data.email || typeof data.email !== 'string') fail(HttpStatus.BAD_REQUEST, 'Email is required');
+    data.email = data.email.trim().toLowerCase();
+    if (!data.firstName || typeof data.firstName !== 'string') fail(HttpStatus.BAD_REQUEST, 'First name is required');
+    if (password && (typeof password !== 'string' || password.length < 8)) {
+      fail(HttpStatus.BAD_REQUEST, 'Password must be at least 8 characters');
+    }
+    const effectivePassword = password || crypto.randomBytes(18).toString('base64url');
 
     const cleanRoleIds = (Array.isArray(roleIds) ? roleIds : [])
       .filter((rid: any) => typeof rid === 'string' && rid.trim().length > 0);
@@ -174,7 +194,7 @@ export class UsersController extends BaseController {
     const user = await prisma.user.create({
       data: {
         ...data,
-        password: await bcrypt.hash(password || 'Welcome@123', 10),
+        password: await bcrypt.hash(effectivePassword, 10),
         roles: { connect: connectRoles }
       },
       select: { ...USER_SELECT, roles: true }
@@ -189,10 +209,16 @@ export class UsersController extends BaseController {
   update = this.handleRequest(async (req: Request) => {
     const { password, roleIds } = req.body;
     const targetId = req.params.id;
+    await assertCanTouchTargetUser(req, targetId);
     const updateData: any = pickWritable(req.body);
+    if (typeof updateData.email === 'string') {
+      updateData.email = updateData.email.trim().toLowerCase();
+    }
 
     if (password) {
-      if (password.length < 8) fail(HttpStatus.BAD_REQUEST, 'Password must be at least 8 characters');
+      if (typeof password !== 'string' || password.length < 8) {
+        fail(HttpStatus.BAD_REQUEST, 'Password must be at least 8 characters');
+      }
       updateData.password = await bcrypt.hash(password, 10);
     }
 
@@ -248,6 +274,7 @@ export class UsersController extends BaseController {
     if ((req as AuthRequest).user?.id === targetId) {
       fail(HttpStatus.BAD_REQUEST, 'You cannot delete your own account.');
     }
+    await assertCanTouchTargetUser(req, targetId);
     await assertNotLastSuperAdmin(targetId, 'deleted');
 
     return await prisma.user.update({

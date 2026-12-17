@@ -1,8 +1,33 @@
 import { Request } from 'express';
 import { BaseController } from '../../controllers/base.controller.js';
 import prisma from '../../prisma/index.js';
-import { getOwnershipFilter } from '../../utils/auth-helper.js';
+import { getOwnershipFilter, findScopedOrThrow, isUnrestrictedScope, SAFE_USER_SELECT } from '../../utils/auth-helper.js';
 import { isSuperRole } from '../../permissions/index.js';
+
+const pickContactFields = (body: Record<string, any>) => {
+  const out: Record<string, any> = {};
+  const strFields = ['firstName', 'lastName', 'email', 'phone', 'altPhone', 'jobTitle', 'department', 'status', 'type', 'preferredCommunication', 'address', 'notes'];
+  for (const f of strFields) {
+    if (body[f] !== undefined) out[f] = typeof body[f] === 'string' ? body[f].trim() : body[f];
+  }
+  if (typeof body.isPrimary === 'boolean') out.isPrimary = body.isPrimary;
+  if (Array.isArray(body.tags)) out.tags = body.tags.filter((t): t is string => typeof t === 'string');
+  if (body.followUpDate !== undefined) {
+    if (!body.followUpDate) out.followUpDate = null;
+    else {
+      const d = new Date(body.followUpDate);
+      if (Number.isNaN(d.getTime())) throw { status: 400, message: 'Invalid followUpDate' };
+      out.followUpDate = d;
+    }
+  }
+  if (body.assignedUserId !== undefined) {
+    out.assignedUserId = (body.assignedUserId === 'none' || body.assignedUserId === '') ? null : body.assignedUserId;
+  }
+  if (body.customerId !== undefined) {
+    out.customerId = (body.customerId === 'none' || body.customerId === '') ? null : body.customerId;
+  }
+  return out;
+};
 
 export class ContactsController extends BaseController {
   getAll = this.handleRequest(async (req: Request) => {
@@ -31,7 +56,7 @@ export class ContactsController extends BaseController {
     if (type && type !== 'all') {
       andClauses.push({ type });
     }
-    if (!ownershipFilter.assignedUserId && assignedUserId && assignedUserId !== 'all') {
+    if (isUnrestrictedScope(ownershipFilter) && assignedUserId && assignedUserId !== 'all') {
       andClauses.push({ assignedUserId });
     }
     if (customerId && customerId !== 'all' && customerId !== 'none') {
@@ -44,10 +69,10 @@ export class ContactsController extends BaseController {
       where,
       include: {
         customer: {
-          select: { id: true, name: true }
+          select: { id: true, name: true, companyName: true }
         },
         assignedUser: {
-          select: { id: true, firstName: true, lastName: true }
+          select: SAFE_USER_SELECT
         }
       },
       orderBy: { createdAt: 'desc' }
@@ -56,37 +81,32 @@ export class ContactsController extends BaseController {
 
   getById = this.handleRequest(async (req: Request) => {
     const ownershipFilter = await getOwnershipFilter(req, 'contacts');
-    const item = await prisma.contact.findUnique({
-      where: { id: req.params.id },
-      include: {
-        customer: {
-          select: { id: true, name: true }
-        },
-        assignedUser: {
-          select: { id: true, firstName: true, lastName: true }
+    return await findScopedOrThrow(
+      prisma.contact,
+      req.params.id,
+      ownershipFilter,
+      'Contact',
+      {
+        include: {
+          customer: {
+            select: { id: true, name: true, companyName: true }
+          },
+          assignedUser: {
+            select: SAFE_USER_SELECT
+          }
         }
       }
-    });
-    if (!item) return null;
-    if (ownershipFilter.assignedUserId && item.assignedUserId !== ownershipFilter.assignedUserId) {
-      throw { status: 403, message: 'You do not have access to this contact' };
-    }
-    return item;
+    );
   });
 
   create = this.handleRequest(async (req: Request) => {
-    const { id, ...data } = req.body;
-    
-    const cleanedData: any = { ...data };
-    if (cleanedData.assignedUserId === 'none' || cleanedData.assignedUserId === '') {
-      cleanedData.assignedUserId = null;
-    }
-    if (cleanedData.customerId === 'none' || cleanedData.customerId === '') {
-      cleanedData.customerId = null;
+    const cleanedData = pickContactFields(req.body || {});
+    if (!cleanedData.firstName || !cleanedData.lastName) {
+      throw { status: 400, message: 'First name and last name are required' };
     }
 
     // Duplicate check
-    if (cleanedData.email && cleanedData.email.trim()) {
+    if (cleanedData.email && typeof cleanedData.email === 'string' && cleanedData.email.trim()) {
       const existing = await prisma.contact.findFirst({
         where: { email: { equals: cleanedData.email.trim(), mode: 'insensitive' } }
       });
@@ -101,13 +121,13 @@ export class ContactsController extends BaseController {
     }
 
     return await prisma.contact.create({
-      data: cleanedData,
+      data: cleanedData as any,
       include: {
         customer: {
-          select: { id: true, name: true }
+          select: { id: true, name: true, companyName: true }
         },
         assignedUser: {
-          select: { id: true, firstName: true, lastName: true }
+          select: SAFE_USER_SELECT
         }
       }
     });
@@ -115,20 +135,17 @@ export class ContactsController extends BaseController {
 
   update = this.handleRequest(async (req: Request) => {
     const ownershipFilter = await getOwnershipFilter(req, 'contacts');
-    const existing = await prisma.contact.findUnique({ where: { id: req.params.id } });
-    if (!existing) throw { status: 404, message: 'Contact not found' };
-    if (ownershipFilter.assignedUserId && existing.assignedUserId !== ownershipFilter.assignedUserId) {
-      throw { status: 403, message: 'You do not have access to this contact' };
-    }
+    const existing = await findScopedOrThrow<any>(prisma.contact, req.params.id, ownershipFilter, 'Contact');
+    const updateData = pickContactFields(req.body || {});
 
-    const { id, ...data } = req.body;
-    const updateData: any = { ...data };
-    
-    if (updateData.assignedUserId === 'none' || updateData.assignedUserId === '') {
-      updateData.assignedUserId = null;
-    }
-    if (updateData.customerId === 'none' || updateData.customerId === '') {
-        updateData.customerId = null;
+    const activeUser = (req as any).user;
+    if (
+      updateData.assignedUserId !== undefined &&
+      updateData.assignedUserId !== existing.assignedUserId &&
+      !isSuperRole(activeUser?.roles || []) &&
+      !(activeUser?.permissions || []).includes('contact.manage')
+    ) {
+      throw { status: 403, message: 'You do not have permission to reassign contacts' };
     }
 
     return await prisma.contact.update({
@@ -136,10 +153,10 @@ export class ContactsController extends BaseController {
       data: updateData,
       include: {
         customer: {
-          select: { id: true, name: true }
+          select: { id: true, name: true, companyName: true }
         },
         assignedUser: {
-          select: { id: true, firstName: true, lastName: true }
+          select: SAFE_USER_SELECT
         }
       }
     });
@@ -147,11 +164,7 @@ export class ContactsController extends BaseController {
 
   delete = this.handleRequest(async (req: Request) => {
     const ownershipFilter = await getOwnershipFilter(req, 'contacts');
-    const existing = await prisma.contact.findUnique({ where: { id: req.params.id } });
-    if (!existing) throw { status: 404, message: 'Contact not found' };
-    if (ownershipFilter.assignedUserId && existing.assignedUserId !== ownershipFilter.assignedUserId) {
-      throw { status: 403, message: 'You do not have access to this contact' };
-    }
+    await findScopedOrThrow(prisma.contact, req.params.id, ownershipFilter, 'Contact');
 
     return await prisma.contact.delete({
       where: { id: req.params.id }

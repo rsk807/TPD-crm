@@ -1,41 +1,55 @@
 import { Request } from 'express';
+import { Prisma } from '@prisma/client';
 import { BaseController } from '../../controllers/base.controller.js';
 import prisma from '../../prisma/index.js';
 import { getAndIncrementNextNumber } from '../../utils/number-series.js';
 import { startOfMonth, endOfMonth, subMonths, format } from 'date-fns';
-import { getOwnershipFilter } from '../../utils/auth-helper.js';
+import { getOwnershipFilter, composeScopedWhere, findScopedOrThrow } from '../../utils/auth-helper.js';
+import { assertPositiveDecimal, decimalToNumber, roundMoney, toDecimal } from '../../utils/calculations.js';
+import { buildCsv } from '../../utils/csv.js';
 
 export class PaymentsController extends BaseController {
   getAll = this.handleRequest(async (req: Request) => {
     const { status, method, search, page = 1, limit = 10, startDate, endDate, minAmount, maxAmount, customerId } = req.query;
-    const skip = (Number(page) - 1) * Number(limit);
+    const pageNum = Math.max(1, Number(page) || 1);
+    const limitNum = Math.min(100, Math.max(1, Number(limit) || 10));
+    const skip = (pageNum - 1) * limitNum;
 
     const ownershipFilter = await getOwnershipFilter(req, 'sales_data');
-    const where: any = { ...ownershipFilter };
-    if (status && status !== 'all') where.status = status;
-    if (method && method !== 'all') where.method = method;
-    if (customerId) where.customerId = customerId;
-    
+    const andClauses: any[] = [];
+    if (ownershipFilter && Object.keys(ownershipFilter).length > 0) {
+      andClauses.push(ownershipFilter);
+    }
+    if (status && status !== 'all') andClauses.push({ status });
+    if (method && method !== 'all') andClauses.push({ method });
+    if (customerId) andClauses.push({ customerId: String(customerId) });
+
     if (search) {
-      where.OR = [
-        { receiptNumber: { contains: search as string, mode: 'insensitive' } },
-        { reference: { contains: search as string, mode: 'insensitive' } },
-        { customerName: { contains: search as string, mode: 'insensitive' } },
-        { invoice: { number: { contains: search as string, mode: 'insensitive' } } }
-      ];
+      andClauses.push({
+        OR: [
+          { receiptNumber: { contains: search as string, mode: 'insensitive' } },
+          { reference: { contains: search as string, mode: 'insensitive' } },
+          { customerName: { contains: search as string, mode: 'insensitive' } },
+          { invoice: { number: { contains: search as string, mode: 'insensitive' } } }
+        ]
+      });
     }
 
     if (startDate || endDate) {
-      where.date = {};
-      if (startDate) where.date.gte = new Date(startDate as string);
-      if (endDate) where.date.lte = new Date(endDate as string);
+      const dateCond: any = {};
+      if (startDate) dateCond.gte = new Date(startDate as string);
+      if (endDate) dateCond.lte = new Date(endDate as string);
+      andClauses.push({ date: dateCond });
     }
 
     if (minAmount || maxAmount) {
-      where.amount = {};
-      if (minAmount) where.amount.gte = parseFloat(minAmount as string);
-      if (maxAmount) where.amount.lte = parseFloat(maxAmount as string);
+      const amtCond: any = {};
+      if (minAmount) amtCond.gte = parseFloat(minAmount as string);
+      if (maxAmount) amtCond.lte = parseFloat(maxAmount as string);
+      andClauses.push({ amount: amtCond });
     }
+
+    const where = andClauses.length > 0 ? { AND: andClauses } : {};
 
     const [items, total] = await Promise.all([
       prisma.payment.findMany({
@@ -43,7 +57,7 @@ export class PaymentsController extends BaseController {
         include: { invoice: true },
         orderBy: { date: 'desc' },
         skip,
-        take: Number(limit)
+        take: limitNum
       }),
       prisma.payment.count({ where })
     ]);
@@ -52,9 +66,9 @@ export class PaymentsController extends BaseController {
       items,
       pagination: {
         total,
-        page: Number(page),
-        limit: Number(limit),
-        pages: Math.ceil(total / Number(limit))
+        page: pageNum,
+        limit: limitNum,
+        pages: Math.ceil(total / limitNum)
       }
     };
   });
@@ -63,59 +77,38 @@ export class PaymentsController extends BaseController {
     const now = new Date();
     const mtdStart = startOfMonth(now);
     const mtdEnd = endOfMonth(now);
-    
     const lastMonthStart = startOfMonth(subMonths(now, 1));
     const lastMonthEnd = endOfMonth(subMonths(now, 1));
 
     const ownershipFilter = await getOwnershipFilter(req, 'sales_data');
 
-    // Total Collections MTD
-    const mtdCollections = await prisma.payment.aggregate({
-      where: {
-        ...(ownershipFilter.customerId ? { customerId: ownershipFilter.customerId } : {}),
-        status: 'Success',
-        date: { gte: mtdStart, lte: mtdEnd }
-      },
-      _sum: { amount: true }
-    });
+    const [mtdCollections, lastMonthCollections, pendingClearances, successfulPayments] = await Promise.all([
+      prisma.payment.aggregate({
+        where: composeScopedWhere(ownershipFilter, { status: 'Success', date: { gte: mtdStart, lte: mtdEnd } }),
+        _sum: { amount: true }
+      }),
+      prisma.payment.aggregate({
+        where: composeScopedWhere(ownershipFilter, { status: 'Success', date: { gte: lastMonthStart, lte: lastMonthEnd } }),
+        _sum: { amount: true }
+      }),
+      prisma.payment.aggregate({
+        where: composeScopedWhere(ownershipFilter, { status: { in: ['Pending', 'Processing'] } }),
+        _sum: { amount: true },
+        _count: { id: true }
+      }),
+      prisma.payment.findMany({
+        where: composeScopedWhere(ownershipFilter, { status: 'Success' }),
+        include: { invoice: true },
+        take: 100
+      })
+    ]);
 
-    // Last Month Collections for growth
-    const lastMonthCollections = await prisma.payment.aggregate({
-      where: {
-        ...(ownershipFilter.customerId ? { customerId: ownershipFilter.customerId } : {}),
-        status: 'Success',
-        date: { gte: lastMonthStart, lte: lastMonthEnd }
-      },
-      _sum: { amount: true }
-    });
-
-    const currentMTD = mtdCollections._sum.amount || 0;
-    const prevMTD = lastMonthCollections._sum.amount || 0;
+    const currentMTD = decimalToNumber(mtdCollections._sum.amount);
+    const prevMTD = decimalToNumber(lastMonthCollections._sum.amount);
     const growth = prevMTD > 0 ? parseFloat(((currentMTD - prevMTD) / prevMTD * 100).toFixed(1)) : 0;
-
-    // Pending Clearances
-    const pendingClearances = await prisma.payment.aggregate({
-      where: {
-        ...(ownershipFilter.customerId ? { customerId: ownershipFilter.customerId } : {}),
-        status: { in: ['Pending', 'Processing'] }
-      },
-      _sum: { amount: true },
-      _count: { id: true }
-    });
-
-    // Average Payment Time
-    const successfulPayments = await prisma.payment.findMany({
-      where: {
-        ...(ownershipFilter.customerId ? { customerId: ownershipFilter.customerId } : {}),
-        status: 'Success'
-      },
-      include: { invoice: true },
-      take: 100 
-    });
 
     let totalDiffDays = 0;
     let count = 0;
-
     successfulPayments.forEach(p => {
       if (p.invoice) {
         const issue = new Date(p.invoice.issueDate).getTime();
@@ -128,13 +121,13 @@ export class PaymentsController extends BaseController {
       }
     });
 
-    const avgPaymentTime = count > 0 ? (totalDiffDays / count).toFixed(1) : 0;
+    const avgPaymentTime = count > 0 ? Number((totalDiffDays / count).toFixed(1)) : 0;
 
     return {
       totalMTD: currentMTD,
-      growth: growth,
+      growth,
       pendingCount: pendingClearances._count.id || 0,
-      pendingAmount: pendingClearances._sum.amount || 0,
+      pendingAmount: decimalToNumber(pendingClearances._sum.amount),
       avgTime: avgPaymentTime
     };
   });
@@ -142,49 +135,68 @@ export class PaymentsController extends BaseController {
   export = this.handleRequest(async (req: Request) => {
     const ownershipFilter = await getOwnershipFilter(req, 'sales_data');
     const payments = await prisma.payment.findMany({
-      where: {
-        ...(ownershipFilter.customerId ? { customerId: ownershipFilter.customerId } : {}),
-      },
+      where: composeScopedWhere(ownershipFilter),
       include: { invoice: true },
       orderBy: { date: 'desc' }
     });
 
-    // Simple CSV generation logic
-    const header = "Receipt #,Invoice,Customer,Method,Amount,Date,Status,Reference\n";
-    const rows = payments.map(p => {
-      return `"${p.receiptNumber}","${p.invoice?.number || ''}","${p.customerName || ''}","${p.method}",${p.amount},"${format(new Date(p.date), 'yyyy-MM-dd')}","${p.status}","${p.reference || ''}"`;
-    }).join("\n");
+    const headers = ['Receipt #', 'Invoice', 'Customer', 'Method', 'Amount', 'Date', 'Status', 'Reference'];
+    const rows = payments.map(p => [
+      p.receiptNumber,
+      p.invoice?.number || '',
+      p.customerName || '',
+      p.method,
+      decimalToNumber(p.amount).toFixed(2),
+      format(new Date(p.date), 'yyyy-MM-dd'),
+      p.status,
+      p.reference || '',
+    ]);
 
-    const csvContent = header + rows;
-    // In a real app we'd upload to a bucket, but here we can return as a data URL or similar if small
-    // For now returning as a data string that the frontend can handle
+    const csvContent = buildCsv(headers, rows);
     const base64 = Buffer.from(csvContent).toString('base64');
     return { url: `data:text/csv;base64,${base64}` };
   });
 
   getById = this.handleRequest(async (req: Request) => {
     const ownershipFilter = await getOwnershipFilter(req, 'sales_data');
-    const item = await prisma.payment.findUnique({
-      where: { id: req.params.id },
-      include: { invoice: true }
-    });
-    if (!item) return null;
-    if (ownershipFilter.customerId && !ownershipFilter.customerId.in.includes(item.customerId)) {
-        throw { status: 403, message: 'You do not have access to this payment' };
-    }
-    return item;
+    return await findScopedOrThrow(
+      prisma.payment,
+      req.params.id,
+      ownershipFilter,
+      'Payment',
+      { include: { invoice: true } }
+    );
   });
 
   create = this.handleRequest(async (req: Request) => {
-    const { invoiceId, amount, date, method, note, reference, status } = req.body;
-    const paymentAmount = parseFloat(amount);
+    const { invoiceId, amount, date, method, note, reference, status } = req.body || {};
+    if (!invoiceId || typeof invoiceId !== 'string') {
+      throw { status: 400, message: 'Invoice ID is required' };
+    }
+    const paymentAmount = assertPositiveDecimal(amount, 'Payment amount');
+    const parsedDate = (date && date !== '') ? new Date(date) : new Date();
+    if (Number.isNaN(parsedDate.getTime())) {
+      throw { status: 400, message: 'Invalid payment date' };
+    }
 
-    return await prisma.$transaction(async (tx: any) => {
-      const invoice = await tx.invoice.findUnique({
-        where: { id: invoiceId }
-      });
+    const ownershipFilter = await getOwnershipFilter(req, 'sales_data');
+    await findScopedOrThrow(prisma.invoice, invoiceId, ownershipFilter, 'Invoice');
 
-      if (!invoice) throw new Error('Invoice not found');
+    return await prisma.$transaction(async (tx) => {
+      const invoice = await tx.invoice.findUnique({ where: { id: invoiceId } });
+      if (!invoice) throw { status: 404, message: 'Invoice not found' };
+      if (invoice.status === 'void') throw { status: 400, message: 'Cannot record payment for a voided invoice' };
+
+      const finalStatus = status || 'Success';
+      const currentBalance = toDecimal(invoice.balance, 0);
+      if (finalStatus === 'Success') {
+        if (currentBalance.lte(0) || invoice.status === 'paid') {
+          throw { status: 409, message: 'Invoice is already paid in full' };
+        }
+        if (paymentAmount.gt(currentBalance)) {
+          throw { status: 400, message: `Payment amount (${paymentAmount.toString()}) exceeds invoice balance (${currentBalance.toString()})` };
+        }
+      }
 
       const receiptNumber = await getAndIncrementNextNumber('RCP', tx);
 
@@ -195,92 +207,113 @@ export class PaymentsController extends BaseController {
           customerId: invoice.customerId,
           customerName: invoice.customerName,
           amount: paymentAmount,
-          date: (date && date !== "") ? new Date(date) : new Date(),
-          method,
-          status: status || 'Success',
+          date: parsedDate,
+          method: method || 'Bank Transfer',
+          status: finalStatus,
           note,
           reference
         }
       });
 
-      if (status === 'Success') {
-        const newBalance = invoice.balance - paymentAmount;
-        let invoiceStatus = invoice.status;
-        if (newBalance <= 0) {
-          invoiceStatus = 'paid';
-        } else {
-          invoiceStatus = 'partial';
-        }
+      if (finalStatus === 'Success') {
+        const newBalance = roundMoney(currentBalance.minus(paymentAmount));
+        const invoiceStatus = newBalance.lte(0) ? 'paid' : 'partial';
 
         await tx.invoice.update({
           where: { id: invoiceId },
           data: {
-            balance: newBalance < 0 ? 0 : newBalance,
+            balance: Prisma.Decimal.max(new Prisma.Decimal(0), newBalance),
             status: invoiceStatus
           }
         });
       }
 
       return payment;
-    });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
   });
 
   refund = this.handleRequest(async (req: Request) => {
-    const { amount, reason, date } = req.body;
+    const { amount, reason, date } = req.body || {};
     const paymentId = req.params.id;
+    const ownershipFilter = await getOwnershipFilter(req, 'sales_data');
+    await findScopedOrThrow(prisma.payment, paymentId, ownershipFilter, 'Payment');
 
-    const payment = await prisma.payment.findUnique({
-      where: { id: paymentId },
-      include: { invoice: true }
-    });
-
-    if (!payment) throw new Error('Payment not found');
-    if (payment.status === 'Refunded') throw new Error('Payment already refunded');
-
-    const refundAmount = parseFloat(amount) || payment.amount;
+    const parsedDate = (date && date !== '') ? new Date(date) : new Date();
+    if (Number.isNaN(parsedDate.getTime())) {
+      throw { status: 400, message: 'Invalid refund date' };
+    }
 
     return await prisma.$transaction(async (tx) => {
+      const payment = await tx.payment.findUnique({
+        where: { id: paymentId },
+        include: { invoice: true }
+      });
+
+      if (!payment) throw { status: 404, message: 'Payment not found' };
+      if (payment.status === 'Refunded') throw { status: 409, message: 'Payment already refunded' };
+      if (payment.status !== 'Success') throw { status: 400, message: 'Only successful payments can be refunded' };
+
+      const paymentAmt = toDecimal(payment.amount, 0);
+      const refundAmount = amount !== undefined && amount !== '' ? assertPositiveDecimal(amount, 'Refund amount') : paymentAmt;
+      if (refundAmount.gt(paymentAmt)) {
+        throw { status: 400, message: `Refund amount (${refundAmount.toString()}) cannot exceed original payment (${paymentAmt.toString()})` };
+      }
+
       const updatedPayment = await tx.payment.update({
         where: { id: paymentId },
         data: {
           status: 'Refunded',
           refundAmount,
-          refundDate: (date && date !== "") ? new Date(date) : new Date(),
-          refundReason: reason
+          refundDate: parsedDate,
+          refundReason: reason || null
         }
       });
 
-      // Update invoice balance
       if (payment.invoice) {
+        const totalAmt = toDecimal(payment.invoice.totalAmount, 0);
+        const restoredBalance = Prisma.Decimal.min(
+          totalAmt,
+          roundMoney(toDecimal(payment.invoice.balance, 0).plus(refundAmount))
+        );
+        const nextInvStatus = restoredBalance.gte(totalAmt) ? 'sent' : 'partial';
+
         await tx.invoice.update({
           where: { id: payment.invoiceId },
           data: {
-            balance: payment.invoice.balance + refundAmount,
-            status: 'partial' // Mark as partial since it's no longer fully paid if it was
+            balance: restoredBalance,
+            status: nextInvStatus
           }
         });
       }
 
       return updatedPayment;
-    });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
   });
 
   delete = this.handleRequest(async (req: Request) => {
-    const payment = await prisma.payment.findUnique({
-      where: { id: req.params.id },
-      include: { invoice: true }
-    });
-
-    if (!payment) throw new Error('Payment not found');
+    const ownershipFilter = await getOwnershipFilter(req, 'sales_data');
+    await findScopedOrThrow(prisma.payment, req.params.id, ownershipFilter, 'Payment');
 
     return await prisma.$transaction(async (tx) => {
-      // Revert invoice balance if payment was Success
+      const payment = await tx.payment.findUnique({
+        where: { id: req.params.id },
+        include: { invoice: true }
+      });
+
+      if (!payment) throw { status: 404, message: 'Payment not found' };
+
       if (payment.status === 'Success' && payment.invoice) {
+        const totalAmt = toDecimal(payment.invoice.totalAmount, 0);
+        const restoredBalance = Prisma.Decimal.min(
+          totalAmt,
+          roundMoney(toDecimal(payment.invoice.balance, 0).plus(toDecimal(payment.amount, 0)))
+        );
+        const nextInvStatus = restoredBalance.gte(totalAmt) ? 'sent' : 'partial';
         await tx.invoice.update({
           where: { id: payment.invoiceId },
           data: {
-            balance: payment.invoice.balance + payment.amount,
-            status: 'partial'
+            balance: restoredBalance,
+            status: nextInvStatus
           }
         });
       }
@@ -288,6 +321,6 @@ export class PaymentsController extends BaseController {
       return await tx.payment.delete({
         where: { id: req.params.id }
       });
-    });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
   });
 }

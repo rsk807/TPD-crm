@@ -148,7 +148,7 @@ export default function CRMDashboard() {
         <div className="flex items-center gap-3">
           <Button
             variant="outline"
-            onClick={fetchData}
+            onClick={() => { void fetchData(); }}
             className="dark:bg-slate-900 dark:border-slate-800 dark:text-slate-200 font-bold h-10 px-4 rounded-lg shadow-sm transition-all hover:translate-y-[-1px]"
           >
             <RefreshCcw className={cn("h-4 w-4 mr-2", loading && "animate-spin")} /> Refresh

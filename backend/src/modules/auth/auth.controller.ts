@@ -35,4 +35,13 @@ export class AuthController extends BaseController {
     const ipAddress = req.ip || req.headers['x-forwarded-for'] as string;
     return await this.authService.uploadAvatar(req.user.id, req.body, ipAddress);
   });
+
+  getInvitationDetails = this.handleRequest(async (req: Request) => {
+    return await this.authService.getInvitationDetails(req.params.token);
+  });
+
+  acceptInvitation = this.handleRequest(async (req: Request) => {
+    const ipAddress = req.ip || req.headers['x-forwarded-for'] as string;
+    return await this.authService.acceptInvitation(req.body, ipAddress);
+  });
 }

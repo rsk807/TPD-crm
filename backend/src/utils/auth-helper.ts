@@ -1,11 +1,26 @@
 import { Request } from 'express';
 import prisma from '../prisma/index.js';
-import { isSuperRole } from '../permissions/index.js';
+import { isSuperRole, isAdminRole } from '../permissions/index.js';
+
+export const SAFE_USER_SELECT = {
+  id: true,
+  email: true,
+  firstName: true,
+  lastName: true,
+  employeeCode: true,
+  designation: true,
+  avatar: true,
+} as const;
 
 export function isAdmin(req: Request): boolean {
   const user = (req as any).user;
   if (!user) return false;
   return isSuperRole(user.roles || []);
+}
+
+export function hasExactAdminRole(userOrRoles: any): boolean {
+  const roles = Array.isArray(userOrRoles) ? userOrRoles : (userOrRoles?.roles || []);
+  return isAdminRole(roles);
 }
 
 export async function getUserPermissions(userId: string): Promise<string[]> {
@@ -141,22 +156,13 @@ export async function getScopedRecords(user: any, type: string): Promise<any> {
 
     case 'todos':
     case 'todo':
-      if (permissions.includes('todo.view.all')) return {};
-      if (permissions.includes('todo.view')) {
+      if (permissions.includes('todo.view.all') || permissions.includes('todo.manage')) return {};
+      if (permissions.includes('todo.view') || permissions.includes('todo.view.assigned')) {
         return {
           OR: [
             { assignees: { some: { id: user.id } } },
             { creatorId: user.id },
-            { assignees: { none: {} } }
-          ]
-        };
-      }
-      if (permissions.includes('todo.view.assigned')) {
-        return {
-          OR: [
-            { assignees: { some: { id: user.id } } },
-            { creatorId: user.id }
-          ]
+          ],
         };
       }
       return { id: 'none' };
@@ -183,15 +189,67 @@ export async function getScopedRecords(user: any, type: string): Promise<any> {
     }
 
     default:
-      return {};
+      // Fail closed on any unrecognized scope type
+      return { id: 'none' };
   }
 }
 
 export async function getOwnershipFilter(
   req: Request,
-  type: 'leads' | 'customers' | 'contacts' | 'tickets' | 'sales_data'
+  type: 'leads' | 'customers' | 'contacts' | 'tickets' | 'sales_data' | 'todos'
 ): Promise<any> {
   const user = (req as any).user;
   if (!user) return { id: 'none' };
   return await getScopedRecords(user, type);
+}
+
+/**
+ * Checks whether a given ownershipFilter allows global (unrestricted) access.
+ */
+export function isUnrestrictedScope(ownershipFilter: Record<string, any> | null | undefined): boolean {
+  return Boolean(ownershipFilter && Object.keys(ownershipFilter).length === 0);
+}
+
+/**
+ * Composes an ownership scope safely with additional Prisma filters using AND.
+ */
+export function composeScopedWhere(ownershipFilter: Record<string, any>, extra: Record<string, any> = {}): Record<string, any> {
+  const clauses: Record<string, any>[] = [];
+  if (ownershipFilter && Object.keys(ownershipFilter).length > 0) {
+    clauses.push(ownershipFilter);
+  }
+  if (extra && Object.keys(extra).length > 0) {
+    clauses.push(extra);
+  }
+  if (clauses.length === 0) return {};
+  if (clauses.length === 1) return clauses[0];
+  return { AND: clauses };
+}
+
+/**
+ * Fetches a single record by ID while strictly enforcing ownershipFilter.
+ * Distinguishes between 404 (not found) and 403 (forbidden due to ownership scope).
+ */
+export async function findScopedOrThrow<T>(
+  model: { findUnique: (args: any) => Promise<{ id: string } | null>; findFirst: (args: any) => Promise<T | null> },
+  id: string,
+  ownershipFilter: Record<string, any>,
+  label = 'Record',
+  includeOrSelect?: Record<string, any>
+): Promise<T> {
+  const exists = await model.findUnique({ where: { id }, select: { id: true } });
+  if (!exists) {
+    throw { status: 404, message: `${label} not found` };
+  }
+
+  const scoped = await model.findFirst({
+    where: composeScopedWhere(ownershipFilter, { id }),
+    ...(includeOrSelect || {}),
+  });
+
+  if (!scoped) {
+    throw { status: 403, message: `You do not have permission to access this ${label.toLowerCase()}` };
+  }
+
+  return scoped;
 }

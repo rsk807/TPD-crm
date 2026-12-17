@@ -1,9 +1,10 @@
 import { Request } from 'express';
+import { Prisma } from '@prisma/client';
 import { BaseController } from '../../controllers/base.controller.js';
 import prisma from '../../prisma/index.js';
 import { auditLog } from '../../utils/audit.js';
 import { getAndIncrementNextNumber } from '../../utils/number-series.js';
-import { calculateTotals, calculateLineTotal } from '../../utils/calculations.js';
+import { calculateTotals, calculateLineTotal, toDecimal, assertPositiveDecimal, assertNonNegativeDecimal } from '../../utils/calculations.js';
 
 export class PurchaseOrderController extends BaseController {
   getAllPOs = this.handleRequest(async (req: Request) => {
@@ -20,16 +21,16 @@ export class PurchaseOrderController extends BaseController {
       }
     }
     if (vendorId) {
-      where.vendorId = vendorId;
+      where.vendorId = String(vendorId);
     }
     if (search) {
       where.OR = [
-        { number: { contains: search as string, mode: 'insensitive' } },
-        { vendorName: { contains: search as string, mode: 'insensitive' } }
+        { number: { contains: String(search), mode: 'insensitive' } },
+        { vendorName: { contains: String(search), mode: 'insensitive' } }
       ];
     }
 
-    const pos = await prisma.purchaseOrder.findMany({
+    return await prisma.purchaseOrder.findMany({
       where,
       include: {
         vendor: true,
@@ -39,8 +40,6 @@ export class PurchaseOrderController extends BaseController {
       },
       orderBy: { createdAt: 'desc' }
     });
-
-    return pos;
   });
 
   getPOById = this.handleRequest(async (req: Request) => {
@@ -60,117 +59,151 @@ export class PurchaseOrderController extends BaseController {
     });
 
     if (!po) {
-      throw new Error('Purchase Order not found');
+      throw { status: 404, message: 'Purchase Order not found' };
     }
 
     return po;
   });
 
   createPO = this.handleRequest(async (req: Request) => {
-    const { id: _, ...data } = req.body;
+    const body = req.body || {};
     const userId = (req as any).user?.id || null;
+    const { items, vendorId, vendorName, number, issueDate, expectedDelivery, deliveryDate, currency, discountType, discountValue, status, notes, terms } = body;
 
-    // Generate PO number if not provided
-    if (!data.number) {
-      data.number = await getAndIncrementNextNumber('purchase_order');
+    if (!vendorId || typeof vendorId !== 'string') {
+      throw { status: 400, message: 'Vendor ID is required' };
+    }
+    if (!Array.isArray(items) || items.length === 0) {
+      throw { status: 400, message: 'Purchase Order must include at least one line item' };
     }
 
-    const { items, ...poData } = data;
+    const parsedDiscountType = discountType === 'Percentage' ? 'Percentage' : 'Fixed';
+    const computed = calculateTotals(items, parsedDiscountType, discountValue ?? 0);
 
-    // Recalculate totals for safety
-    const computed = calculateTotals(items || [], poData.discountType, poData.discountValue);
-    poData.subtotal = computed.subtotal;
-    poData.taxAmount = computed.taxAmount;
-    poData.discountAmount = computed.discountAmount;
-    poData.totalAmount = computed.totalAmount;
+    const parseOptionalDate = (val: unknown) => {
+      if (!val) return null;
+      const d = new Date(String(val));
+      if (Number.isNaN(d.getTime())) throw { status: 400, message: 'Invalid date format' };
+      return d;
+    };
 
-    // Sanitize dates
-    if (poData.issueDate === "" || !poData.issueDate) poData.issueDate = new Date();
-    else poData.issueDate = new Date(poData.issueDate);
+    const po = await prisma.$transaction(async (tx) => {
+      const poNumber = (number && String(number).trim()) ? String(number).trim() : await getAndIncrementNextNumber('purchase_order', tx);
 
-    if (poData.expectedDelivery === "" || !poData.expectedDelivery) delete poData.expectedDelivery;
-    else poData.expectedDelivery = new Date(poData.expectedDelivery);
-
-    if (poData.deliveryDate === "" || !poData.deliveryDate) delete poData.deliveryDate;
-    else poData.deliveryDate = new Date(poData.deliveryDate);
-
-    const po = await prisma.purchaseOrder.create({
-      data: {
-        ...poData,
-        items: {
-          create: items.map((item: any) => {
-            const line = calculateLineTotal(item);
-            return {
-              productId: item.productId,
-              productName: item.productName || item.description || 'Product',
-              description: item.description,
-              quantity: item.quantity,
-              unitPrice: item.unitPrice,
-              taxPercent: item.taxPercent,
-              taxAmount: line.taxAmount,
-              discountType: item.discountType || 'Fixed',
-              discountValue: item.discountValue || 0,
-              discountAmount: line.discountAmount,
-              totalAmount: line.lineTotal
-            };
-          })
-        }
-      },
-      include: {
-        items: true
-      }
+      return await tx.purchaseOrder.create({
+        data: {
+          number: poNumber,
+          vendorId,
+          vendorName: typeof vendorName === 'string' ? vendorName.trim() : undefined,
+          currency: typeof currency === 'string' && currency.trim() ? currency.trim() : 'USD',
+          issueDate: parseOptionalDate(issueDate) || new Date(),
+          expectedDelivery: parseOptionalDate(expectedDelivery),
+          deliveryDate: parseOptionalDate(deliveryDate),
+          discountType: parsedDiscountType,
+          discountValue: assertNonNegativeDecimal(discountValue ?? 0, 'Discount value'),
+          subtotal: computed.subtotal,
+          taxAmount: computed.taxAmount,
+          discountAmount: computed.discountAmount,
+          totalAmount: computed.totalAmount,
+          status: typeof status === 'string' && status.trim() ? status.trim() : 'Draft',
+          notes: typeof notes === 'string' ? notes : null,
+          terms: typeof terms === 'string' ? terms : null,
+          items: {
+            create: items.map((item: any) => {
+              const line = calculateLineTotal(item);
+              const qty = assertPositiveDecimal(item.quantity, 'Item quantity');
+              const unitPrice = assertNonNegativeDecimal(item.unitPrice, 'Item unit price');
+              return {
+                productId: item.productId || null,
+                productName: item.productName || item.description || 'Product',
+                description: item.description || null,
+                quantity: qty,
+                unitPrice,
+                taxPercent: assertNonNegativeDecimal(item.taxPercent ?? 0, 'Tax percent'),
+                taxAmount: line.taxAmount,
+                discountType: item.discountType === 'Percentage' ? 'Percentage' : 'Fixed',
+                discountValue: assertNonNegativeDecimal(item.discountValue ?? 0, 'Item discount'),
+                discountAmount: line.discountAmount,
+                totalAmount: line.lineTotal
+              };
+            })
+          }
+        },
+        include: { items: true }
+      });
     });
 
     await auditLog(userId, 'CREATE_PO', 'PURCHASE', `Created PO ${po.number}`);
-
     return po;
   });
 
   updatePO = this.handleRequest(async (req: Request) => {
     const { id } = req.params;
-    const { id: _, ...data } = req.body;
+    const body = req.body || {};
     const userId = (req as any).user?.id || null;
+    const { items, vendorId, vendorName, number, issueDate, expectedDelivery, deliveryDate, currency, discountType, discountValue, status, notes, terms } = body;
 
-    const { items, ...poData } = data;
-
-    // Recalculate totals if items or discount info changed
-    if (items) {
-      const computed = calculateTotals(items, poData.discountType, poData.discountValue);
-      poData.subtotal = computed.subtotal;
-      poData.taxAmount = computed.taxAmount;
-      poData.discountAmount = computed.discountAmount;
-      poData.totalAmount = computed.totalAmount;
+    const existing = await prisma.purchaseOrder.findUnique({ where: { id } });
+    if (!existing) throw { status: 404, message: 'Purchase Order not found' };
+    if (existing.status === 'Received') {
+      throw { status: 400, message: 'Fully received Purchase Orders cannot be edited' };
     }
 
-    // Sanitize dates
-    if (poData.issueDate === "") delete poData.issueDate;
-    else if (poData.issueDate) poData.issueDate = new Date(poData.issueDate);
+    const parseOptionalDate = (val: unknown) => {
+      if (val === undefined) return undefined;
+      if (!val) return null;
+      const d = new Date(String(val));
+      if (Number.isNaN(d.getTime())) throw { status: 400, message: 'Invalid date format' };
+      return d;
+    };
 
-    if (poData.expectedDelivery === "") poData.expectedDelivery = null;
-    else if (poData.expectedDelivery) poData.expectedDelivery = new Date(poData.expectedDelivery);
+    const parsedDiscountType = discountType !== undefined
+      ? (discountType === 'Percentage' ? 'Percentage' : 'Fixed')
+      : (existing.discountType === 'Percentage' ? 'Percentage' : 'Fixed');
 
-    if (poData.deliveryDate === "") poData.deliveryDate = null;
-    else if (poData.deliveryDate) poData.deliveryDate = new Date(poData.deliveryDate);
+    const updateData: any = {};
+    if (vendorId !== undefined) updateData.vendorId = vendorId;
+    if (vendorName !== undefined) updateData.vendorName = vendorName;
+    if (number !== undefined && String(number).trim()) updateData.number = String(number).trim();
+    if (currency !== undefined) updateData.currency = currency;
+    if (status !== undefined) updateData.status = status;
+    if (notes !== undefined) updateData.notes = notes;
+    if (terms !== undefined) updateData.terms = terms;
+    const parsedIssueDate = parseOptionalDate(issueDate);
+    if (parsedIssueDate !== undefined) updateData.issueDate = parsedIssueDate || existing.issueDate;
+    const parsedExpected = parseOptionalDate(expectedDelivery);
+    if (parsedExpected !== undefined) updateData.expectedDelivery = parsedExpected;
+    const parsedDelivery = parseOptionalDate(deliveryDate);
+    if (parsedDelivery !== undefined) updateData.deliveryDate = parsedDelivery;
 
-    // Standard update logic would involve deleting old items and creating new ones or updating existing ones
-    // For simplicity, we'll delete and recreate if items are provided
-    const updateData: any = { ...poData };
-
-    if (items) {
+    if (items !== undefined) {
+      if (!Array.isArray(items) || items.length === 0) {
+        throw { status: 400, message: 'Purchase Order must include at least one line item' };
+      }
+      const dVal = discountValue !== undefined ? discountValue : existing.discountValue;
+      const computed = calculateTotals(items, parsedDiscountType, dVal);
+      updateData.discountType = parsedDiscountType;
+      updateData.discountValue = assertNonNegativeDecimal(dVal, 'Discount value');
+      updateData.subtotal = computed.subtotal;
+      updateData.taxAmount = computed.taxAmount;
+      updateData.discountAmount = computed.discountAmount;
+      updateData.totalAmount = computed.totalAmount;
       updateData.items = {
         deleteMany: {},
         create: items.map((item: any) => {
           const line = calculateLineTotal(item);
+          const qty = assertPositiveDecimal(item.quantity, 'Item quantity');
+          const unitPrice = assertNonNegativeDecimal(item.unitPrice, 'Item unit price');
           return {
-            productId: item.productId,
+            productId: item.productId || null,
             productName: item.productName || item.description || 'Product',
-            description: item.description,
-            quantity: item.quantity,
-            unitPrice: item.unitPrice,
-            taxPercent: item.taxPercent,
+            description: item.description || null,
+            quantity: qty,
+            unitPrice,
+            taxPercent: assertNonNegativeDecimal(item.taxPercent ?? 0, 'Tax percent'),
             taxAmount: line.taxAmount,
-            discountType: item.discountType || 'Fixed',
-            discountValue: item.discountValue || 0,
+            discountType: item.discountType === 'Percentage' ? 'Percentage' : 'Fixed',
+            discountValue: assertNonNegativeDecimal(item.discountValue ?? 0, 'Item discount'),
             discountAmount: line.discountAmount,
             totalAmount: line.lineTotal
           };
@@ -181,13 +214,10 @@ export class PurchaseOrderController extends BaseController {
     const po = await prisma.purchaseOrder.update({
       where: { id },
       data: updateData,
-      include: {
-        items: true
-      }
+      include: { items: true }
     });
 
     await auditLog(userId, 'UPDATE_PO', 'PURCHASE', `Updated PO ${po.number}`);
-
     return po;
   });
 
@@ -195,178 +225,220 @@ export class PurchaseOrderController extends BaseController {
     const { id } = req.params;
     const userId = (req as any).user?.id || null;
 
-    const po = await prisma.purchaseOrder.delete({
-      where: { id }
-    });
+    const existing = await prisma.purchaseOrder.findUnique({ where: { id }, include: { receipts: true, bills: true } });
+    if (!existing) throw { status: 404, message: 'Purchase Order not found' };
+    if (existing.receipts.length > 0 || existing.bills.length > 0) {
+      throw { status: 400, message: 'Cannot delete Purchase Order that has goods receipts or vendor bills' };
+    }
 
+    const po = await prisma.purchaseOrder.delete({ where: { id } });
     await auditLog(userId, 'DELETE_PO', 'PURCHASE', `Deleted PO ${po.number}`);
-
     return { message: 'Purchase Order deleted' };
   });
 
   receivePO = this.handleRequest(async (req: Request) => {
     const { id } = req.params;
-    const { items, receivedBy, notes, date } = req.body;
+    const { items, receivedBy, notes, date } = req.body || {};
     const userId = (req as any).user?.id || null;
 
-    const po = await prisma.purchaseOrder.findUnique({
-      where: { id },
-      include: { items: true }
-    });
-
-    if (!po) throw new Error('PO not found');
-
-    const receiptNumber = await getAndIncrementNextNumber('goods_receipt');
-
-    const receipt = await prisma.goodsReceipt.create({
-      data: {
-        number: receiptNumber,
-        purchaseOrderId: id,
-        vendorId: po.vendorId,
-        date: (date && date !== "") ? new Date(date) : new Date(),
-        receivedBy,
-        notes,
-        items: {
-          create: items.map((item: any) => ({
-            purchaseOrderItemId: item.purchaseOrderItemId,
-            productId: item.productId,
-            productName: item.productName,
-            quantity: item.quantity
-          }))
-        }
-      },
-      include: {
-        items: true
-      }
-    });
-
-    // Update received quantities in PO items and PO status
-    for (const item of items) {
-      await prisma.purchaseOrderItem.update({
-        where: { id: item.purchaseOrderItemId },
-        data: {
-          receivedQuantity: {
-            increment: item.quantity
-          }
-        }
-      });
-
-      // Update Inventory if productId is present
-      if (item.productId) {
-        const product = await prisma.inventory.findUnique({
-            where: { id: item.productId }
-        });
-
-        if (product) {
-          let warehouseId = product.warehouseId || (await prisma.warehouse.findFirst())?.id;
-          if (!warehouseId) {
-            const defaultWh = await prisma.warehouse.create({
-              data: { name: 'Main Warehouse', code: 'WH-MAIN', address: 'Headquarters', city: 'Primary', status: 'Active' }
-            });
-            warehouseId = defaultWh.id;
-          }
-          
-          await prisma.inventory.update({
-            where: { id: item.productId },
-            data: {
-              currentStock: { increment: Math.floor(item.quantity) },
-              status: ((product.currentStock + Math.floor(item.quantity)) > product.minimumStock) ? 'In Stock' : 'Low Stock'
-            }
-          });
-
-          await prisma.stockMovement.create({
-            data: {
-              productId: item.productId,
-              type: 'IN',
-              quantity: Math.floor(item.quantity),
-              warehouseId: warehouseId,
-              referenceType: 'PURCHASE_ORDER',
-              referenceId: po.number,
-              cost: product.costPrice,
-              createdBy: userId,
-              date: new Date()
-            }
-          });
-        }
-      }
+    if (!Array.isArray(items) || items.length === 0) {
+      throw { status: 400, message: 'Receipt must include at least one received item' };
     }
 
-    // Refresh PO to check status
-    const updatedPO = await prisma.purchaseOrder.findUnique({
-      where: { id },
-      include: { items: true }
-    });
+    const receiptDate = (date && date !== '') ? new Date(date) : new Date();
+    if (Number.isNaN(receiptDate.getTime())) {
+      throw { status: 400, message: 'Invalid receipt date' };
+    }
 
-    const allReceived = updatedPO?.items.every(i => i.receivedQuantity >= i.quantity);
-    const someReceived = updatedPO?.items.some(i => i.receivedQuantity > 0);
+    const receipt = await prisma.$transaction(async (tx) => {
+      const po = await tx.purchaseOrder.findUnique({
+        where: { id },
+        include: { items: true }
+      });
 
-    let newStatus = po.status;
-    if (allReceived) newStatus = 'Received';
-    else if (someReceived) newStatus = 'Partially Received';
+      if (!po) throw { status: 404, message: 'PO not found' };
+      if (po.status === 'Cancelled') throw { status: 400, message: 'Cannot receive stock for a cancelled Purchase Order' };
+      if (po.status === 'Received') throw { status: 409, message: 'Purchase Order has already been fully received' };
 
-    await prisma.purchaseOrder.update({
-      where: { id },
-      data: { status: newStatus }
-    });
+      const poItemMap = new Map(po.items.map(i => [i.id, i]));
+      const validatedItems: Array<{ purchaseOrderItemId: string; productId: string | null; productName: string; quantity: Prisma.Decimal }> = [];
 
-    await auditLog(userId, 'CREATE_RECEIPT', 'PURCHASE', `Created Receipt ${receipt.number} for PO ${po.number}`);
+      for (const item of items) {
+        const poItem = poItemMap.get(item.purchaseOrderItemId);
+        if (!poItem) {
+          throw { status: 400, message: `Purchase order item ${item.purchaseOrderItemId} does not belong to this PO` };
+        }
+        const receiveQty = assertPositiveDecimal(item.quantity, `Received quantity for ${poItem.productName}`);
+        const alreadyReceived = toDecimal(poItem.receivedQuantity, 0);
+        const orderedQty = toDecimal(poItem.quantity, 0);
+        if (alreadyReceived.plus(receiveQty).gt(orderedQty)) {
+          throw {
+            status: 400,
+            message: `Cannot receive ${receiveQty.toString()} of "${poItem.productName}"; remaining open quantity is ${orderedQty.minus(alreadyReceived).toString()}`
+          };
+        }
 
-    return receipt;
+        validatedItems.push({
+          purchaseOrderItemId: poItem.id,
+          productId: poItem.productId || item.productId || null,
+          productName: item.productName || poItem.productName,
+          quantity: receiveQty,
+        });
+      }
+
+      const receiptNumber = await getAndIncrementNextNumber('goods_receipt', tx);
+
+      const createdReceipt = await tx.goodsReceipt.create({
+        data: {
+          number: receiptNumber,
+          purchaseOrderId: id,
+          vendorId: po.vendorId,
+          date: receiptDate,
+          receivedBy: typeof receivedBy === 'string' ? receivedBy.trim() : null,
+          notes: typeof notes === 'string' ? notes : null,
+          items: {
+            create: validatedItems.map(item => ({
+              purchaseOrderItemId: item.purchaseOrderItemId,
+              productId: item.productId,
+              productName: item.productName,
+              quantity: item.quantity,
+            }))
+          }
+        },
+        include: { items: true }
+      });
+
+      let fallbackWarehouseId: string | undefined;
+
+      for (const item of validatedItems) {
+        await tx.purchaseOrderItem.update({
+          where: { id: item.purchaseOrderItemId },
+          data: { receivedQuantity: { increment: item.quantity } }
+        });
+
+        if (item.productId) {
+          const product = await tx.inventory.findUnique({ where: { id: item.productId } });
+          if (product) {
+            let warehouseId = product.warehouseId || fallbackWarehouseId;
+            if (!warehouseId) {
+              const existingWh = await tx.warehouse.findFirst({ select: { id: true } });
+              if (existingWh) {
+                warehouseId = existingWh.id;
+              } else {
+                const defaultWh = await tx.warehouse.create({
+                  data: { name: 'Main Warehouse', location: 'Headquarters' }
+                });
+                warehouseId = defaultWh.id;
+              }
+              fallbackWarehouseId = warehouseId;
+            }
+
+            const wholeUnits = Math.round(Number(item.quantity.toString()));
+            if (wholeUnits > 0) {
+              const beforeStock = product.currentStock;
+              const afterStock = beforeStock + wholeUnits;
+
+              await tx.inventory.update({
+                where: { id: item.productId },
+                data: {
+                  currentStock: afterStock,
+                  status: afterStock > product.minimumStock ? 'In Stock' : 'Low Stock'
+                }
+              });
+
+              await tx.stockMovement.create({
+                data: {
+                  productId: item.productId,
+                  type: 'IN',
+                  quantity: wholeUnits,
+                  beforeStock,
+                  afterStock,
+                  warehouseId,
+                  referenceType: 'PURCHASE_ORDER',
+                  referenceId: po.number,
+                  cost: product.costPrice,
+                  createdBy: userId,
+                  date: receiptDate
+                }
+              });
+            }
+          }
+        }
+      }
+
+      const refreshedItems = await tx.purchaseOrderItem.findMany({
+        where: { purchaseOrderId: id }
+      });
+
+      const allReceived = refreshedItems.every(i => toDecimal(i.receivedQuantity).gte(toDecimal(i.quantity)));
+      const someReceived = refreshedItems.some(i => toDecimal(i.receivedQuantity).gt(0));
+
+      const newStatus = allReceived ? 'Received' : someReceived ? 'Partially Received' : po.status;
+      await tx.purchaseOrder.update({
+        where: { id },
+        data: { status: newStatus }
+      });
+
+      return { createdReceipt, poNumber: po.number };
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+
+    await auditLog(userId, 'CREATE_RECEIPT', 'PURCHASE', `Created Receipt ${receipt.createdReceipt.number} for PO ${receipt.poNumber}`);
+    return receipt.createdReceipt;
   });
 
   createBillFromPO = this.handleRequest(async (req: Request) => {
     const { id } = req.params;
     const userId = (req as any).user?.id || null;
 
-    const po = await prisma.purchaseOrder.findUnique({
-      where: { id },
-      include: { items: true }
-    });
+    const result = await prisma.$transaction(async (tx) => {
+      const po = await tx.purchaseOrder.findUnique({
+        where: { id },
+        include: { items: true }
+      });
 
-    if (!po) throw new Error('PO not found');
+      if (!po) throw { status: 404, message: 'PO not found' };
+      const billNumber = await getAndIncrementNextNumber('bill', tx);
 
-    const billNumber = await getAndIncrementNextNumber('bill');
+      const bill = await tx.vendorBill.create({
+        data: {
+          number: billNumber,
+          vendorId: po.vendorId,
+          vendorName: po.vendorName,
+          purchaseOrderId: po.id,
+          issueDate: new Date(),
+          dueDate: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+          currency: po.currency || 'USD',
+          subtotal: po.subtotal,
+          taxAmount: po.taxAmount,
+          discountAmount: po.discountAmount,
+          totalAmount: po.totalAmount,
+          paidAmount: new Prisma.Decimal(0),
+          balance: po.totalAmount,
+          status: 'unpaid',
+          notes: `Billed from PO ${po.number}`,
+          createdBy: userId,
+          items: {
+            create: po.items.map((item) => ({
+              productId: item.productId,
+              productName: item.productName,
+              description: item.description,
+              quantity: item.quantity,
+              unitPrice: item.unitPrice,
+              taxPercent: item.taxPercent,
+              taxAmount: item.taxAmount,
+              discountPercent: new Prisma.Decimal(0),
+              discountAmount: item.discountAmount,
+              lineTotal: item.totalAmount
+            }))
+          }
+        },
+        include: { items: true }
+      });
 
-    const bill = await prisma.vendorBill.create({
-      data: {
-        number: billNumber,
-        vendorId: po.vendorId,
-        vendorName: po.vendorName,
-        purchaseOrderId: po.id,
-        issueDate: new Date(),
-        dueDate: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000), // Default 30 days
-        currency: po.currency || "USD",
-        subtotal: po.subtotal,
-        taxAmount: po.taxAmount,
-        discountAmount: po.discountAmount,
-        totalAmount: po.totalAmount,
-        paidAmount: 0,
-        balance: po.totalAmount,
-        status: 'unpaid',
-        notes: `Billed from PO ${po.number}`,
-        createdBy: userId,
-        items: {
-          create: po.items.map((item: any) => ({
-            productId: item.productId,
-            productName: item.productName,
-            description: item.description,
-            quantity: item.quantity,
-            unitPrice: item.unitPrice,
-            taxPercent: item.taxPercent,
-            taxAmount: item.taxAmount,
-            discountPercent: 0, // Reset or map from PO if applicable
-            discountAmount: item.discountAmount,
-            lineTotal: item.totalAmount
-          }))
-        }
-      },
-      include: {
-        items: true
-      }
-    });
+      return { bill, poNumber: po.number };
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
 
-    await auditLog(userId, 'CREATE_BILL', 'PURCHASE', `Created Bill ${bill.number} from PO ${po.number}`);
-
-    return bill;
+    await auditLog(userId, 'CREATE_BILL', 'PURCHASE', `Created Bill ${result.bill.number} from PO ${result.poNumber}`);
+    return result.bill;
   });
 }

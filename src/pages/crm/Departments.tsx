@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { usePermission } from "@/lib/AuthContext";
+import { downloadCsv } from "@/lib/spreadsheet";
 import { Input } from "@/components/ui/input";
 import { Card } from "@/components/ui/card";
 import { DataPagination } from "@/components/common/DataPagination";
@@ -235,24 +236,15 @@ export default function DepartmentsPage() {
       toast.error("Nothing to export");
       return;
     }
-    const escape = (v: any) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-    const rows = [
-      ['Name', 'Status', 'Users', 'Description', 'Created'],
-      ...filteredDepartments.map((d) => [
-        d.name,
-        getDepartmentStatus(d) === 'active' ? 'Active' : 'Inactive',
-        d._count?.users ?? 0,
-        d.description,
-        new Date(d.createdAt).toLocaleDateString(),
-      ]),
-    ];
-    const blob = new Blob([rows.map(r => r.map(escape).join(',')).join('\n')], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'departments.csv';
-    a.click();
-    URL.revokeObjectURL(url);
+    const headers = ['Name', 'Status', 'Users', 'Description', 'Created'];
+    const rows = filteredDepartments.map((d) => [
+      d.name,
+      getDepartmentStatus(d) === 'active' ? 'Active' : 'Inactive',
+      d._count?.users ?? 0,
+      d.description,
+      new Date(d.createdAt).toLocaleDateString(),
+    ]);
+    downloadCsv('departments.csv', headers, rows);
     toast.success(`Exported ${filteredDepartments.length} departments`);
   };
 

@@ -1,4 +1,5 @@
 import { Response } from 'express';
+import { Prisma } from '@prisma/client';
 
 export enum HttpStatus {
   OK = 200,
@@ -7,6 +8,7 @@ export enum HttpStatus {
   UNAUTHORIZED = 401,
   FORBIDDEN = 403,
   NOT_FOUND = 404,
+  CONFLICT = 409,
   INTERNAL_SERVER_ERROR = 500,
 }
 
@@ -15,6 +17,28 @@ export interface ApiResponse<T = any> {
   message: string;
   data?: T;
   error?: any;
+}
+
+/**
+ * Recursively converts Prisma.Decimal instances to standard JavaScript numbers
+ * at the HTTP JSON boundary while preserving Dates and plain objects cleanly.
+ */
+export function serializeJsonSafe<T>(value: T): T {
+  if (value === null || value === undefined) return value;
+  if (Prisma.Decimal.isDecimal(value)) {
+    return Number(value.toString()) as unknown as T;
+  }
+  if (value instanceof Date || typeof value !== 'object') {
+    return value;
+  }
+  if (Array.isArray(value)) {
+    return value.map(item => serializeJsonSafe(item)) as unknown as T;
+  }
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+    out[k] = serializeJsonSafe(v);
+  }
+  return out as T;
 }
 
 export const sendResponse = (
@@ -28,9 +52,9 @@ export const sendResponse = (
   const response: ApiResponse = {
     success,
     message,
-    data,
+    data: serializeJsonSafe(data),
     error,
   };
-  
+
   return res.status(status).json(response);
 };

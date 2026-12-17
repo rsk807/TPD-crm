@@ -2,6 +2,7 @@ import { Request } from 'express';
 import { BaseController } from '../../controllers/base.controller.js';
 import prisma from '../../prisma/index.js';
 import { startOfMonth, endOfMonth, startOfYear, endOfYear, subMonths, format } from 'date-fns';
+import { decimalToNumber } from '../../utils/calculations.js';
 
 export class PurchaseController extends BaseController {
   getDashboardStats = this.handleRequest(async (req: Request) => {
@@ -127,15 +128,18 @@ export class PurchaseController extends BaseController {
     });
 
     // Get max amount for percentage calculation
-    const maxAmount = topVendors[0]?._sum.totalAmount || 1;
+    const maxAmount = decimalToNumber(topVendors[0]?._sum.totalAmount) || 1;
 
-    return topVendors.map((v, idx) => ({
-      id: v.vendorId,
-      name: v.vendorName || 'Unknown Vendor',
-      amount: v._sum.totalAmount || 0,
-      percentage: Math.round(((v._sum.totalAmount || 0) / maxAmount) * 100),
-      color: ['bg-blue-500', 'bg-indigo-500', 'bg-emerald-500', 'bg-amber-500', 'bg-rose-500'][idx % 5]
-    }));
+    return topVendors.map((v, idx) => {
+      const amt = decimalToNumber(v._sum.totalAmount);
+      return {
+        id: v.vendorId,
+        name: v.vendorName || 'Unknown Vendor',
+        amount: amt,
+        percentage: Math.round((amt / maxAmount) * 100),
+        color: ['bg-blue-500', 'bg-indigo-500', 'bg-emerald-500', 'bg-amber-500', 'bg-rose-500'][idx % 5]
+      };
+    });
   });
 
   getOverdueBills = this.handleRequest(async (req: Request) => {

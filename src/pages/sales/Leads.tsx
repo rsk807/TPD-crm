@@ -38,6 +38,7 @@ import {
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth, usePermission, isSuperAdmin } from "@/lib/AuthContext";
 import { api } from "@/lib/api";
+import { downloadCsv } from "@/lib/spreadsheet";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -424,16 +425,7 @@ export default function LeadsPage() {
       l.assignedUser ? `${l.assignedUser.firstName} ${l.assignedUser.lastName}` : "Unassigned"
     ]);
 
-    const csvContent = [headers.join(","), ...rows.map(e => e.map(val => `"${String(val).replace(/"/g, '""').replace(/\r?\n/g, ' ')}"`).join(","))].join("\n");
-    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.setAttribute("href", url);
-    link.setAttribute("download", `leads_export_${new Date().toISOString().split('T')[0]}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+    downloadCsv(`leads_export_${new Date().toISOString().split('T')[0]}.csv`, headers, rows);
     toast.success("CSV export downloaded successfully!");
   };
 

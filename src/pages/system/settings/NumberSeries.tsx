@@ -46,10 +46,13 @@ export default function NumberSeriesPage() {
 
   const [formData, setFormData] = useState({
     prefix: "",
-    suffix: "",
     padding: 4,
+    lastNumber: 0,
     nextNumber: 1
   });
+
+  const getNextNumberValue = (item: any) =>
+    item?.nextNumber !== undefined ? Number(item.nextNumber) : Number(item?.lastNumber ?? 0) + 1;
 
   const fetchSeries = useCallback(async () => {
     setLoading(true);
@@ -71,11 +74,12 @@ export default function NumberSeriesPage() {
 
   const handleEdit = (item: any) => {
     setEditingSeries(item);
+    const nextNum = getNextNumberValue(item);
     setFormData({
       prefix: item.prefix || "",
-      suffix: item.suffix || "",
-      padding: item.padding,
-      nextNumber: item.nextNumber
+      padding: item.padding || 4,
+      lastNumber: Math.max(0, nextNum - 1),
+      nextNumber: nextNum
     });
     setIsDialogOpen(true);
   };
@@ -84,11 +88,18 @@ export default function NumberSeriesPage() {
     setSaving(true);
     try {
       if (editingSeries) {
-        const response = await api.put(`/system/number-series/${editingSeries.id}`, formData);
+        const payload = {
+          prefix: formData.prefix,
+          padding: Number(formData.padding) || 4,
+          lastNumber: Math.max(0, (Number(formData.nextNumber) || 1) - 1)
+        };
+        const response = await api.put(`/system/number-series/${editingSeries.id}`, payload);
         if (response.success) {
           toast.success("Number series updated");
           fetchSeries();
           setIsDialogOpen(false);
+        } else {
+          toast.error(response.message || "Failed to update series");
         }
       }
     } catch (error) {
@@ -99,8 +110,10 @@ export default function NumberSeriesPage() {
   };
 
   const getPreview = (item: any) => {
-    const num = String(item.nextNumber).padStart(item.padding, '0');
-    return `${item.prefix || ""}${num}${item.suffix || ""}`;
+    const nextNum = getNextNumberValue(item);
+    const pad = Number(item.padding) || 4;
+    const num = String(nextNum).padStart(pad, '0');
+    return `${item.prefix || ""}${num}`;
   };
 
   return (
@@ -126,7 +139,7 @@ export default function NumberSeriesPage() {
             <TableRow className="hover:bg-transparent border-slate-100">
               <TableHead className="py-4 px-6 text-[10px] uppercase font-bold tracking-widest text-slate-400">Module</TableHead>
               <TableHead className="py-4 px-6 text-[10px] uppercase font-bold tracking-widest text-slate-400">Prefix</TableHead>
-              <TableHead className="py-4 px-6 text-[10px] uppercase font-bold tracking-widest text-slate-400">Suffix</TableHead>
+              <TableHead className="py-4 px-6 text-[10px] uppercase font-bold tracking-widest text-slate-400">Last Used</TableHead>
               <TableHead className="py-4 px-6 text-[10px] uppercase font-bold tracking-widest text-slate-400">Padding</TableHead>
               <TableHead className="py-4 px-6 text-[10px] uppercase font-bold tracking-widest text-slate-400">Next</TableHead>
               <TableHead className="py-4 px-6 text-[10px] uppercase font-bold tracking-widest text-slate-400">Preview</TableHead>
@@ -154,14 +167,14 @@ export default function NumberSeriesPage() {
                 <TableCell className="py-4 px-6">
                    <Badge variant="outline" className="bg-slate-50 text-slate-400 border-none font-mono text-[10px] font-bold uppercase">{item.prefix || "-"}</Badge>
                 </TableCell>
-                <TableCell className="py-4 px-6 text-xs text-slate-400 italic">
-                  {item.suffix || "None"}
+                <TableCell className="py-4 px-6 text-xs text-slate-500 font-mono">
+                  {item.lastNumber ?? 0}
                 </TableCell>
                 <TableCell className="py-4 px-6 text-sm font-medium text-slate-600">
                   {item.padding}
                 </TableCell>
                 <TableCell className="py-4 px-6 font-bold text-sm text-slate-800">
-                  {item.nextNumber}
+                  {getNextNumberValue(item)}
                 </TableCell>
                 <TableCell className="py-4 px-6">
                   <Badge className="bg-blue-600 text-white border-none rounded-lg font-mono text-[11px] px-2 py-0.5 shadow-sm">
@@ -198,32 +211,23 @@ export default function NumberSeriesPage() {
             </DialogDescription>
           </DialogHeader>
           <div className="grid gap-6 py-4">
-             <div className="grid grid-cols-2 gap-4">
-               <div className="space-y-2">
-                 <Label className="text-[10px] uppercase font-bold text-slate-400 ml-1">Prefix</Label>
-                 <Input 
-                   value={formData.prefix}
-                   onChange={e => setFormData({ ...formData, prefix: e.target.value })}
-                   className="rounded-xl bg-slate-50 border-none h-11 font-mono" 
-                 />
-               </div>
-               <div className="space-y-2">
-                 <Label className="text-[10px] uppercase font-bold text-slate-400 ml-1">Suffix</Label>
-                 <Input 
-                   value={formData.suffix}
-                   onChange={e => setFormData({ ...formData, suffix: e.target.value })}
-                   className="rounded-xl bg-slate-50 border-none h-11 font-mono" 
-                 />
-               </div>
-             </div>
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-3 gap-4">
+                <div className="space-y-2">
+                  <Label className="text-[10px] uppercase font-bold text-slate-400 ml-1">Prefix</Label>
+                  <Input 
+                    value={formData.prefix}
+                    onChange={e => setFormData({ ...formData, prefix: e.target.value })}
+                    className="rounded-xl bg-slate-50 border-none h-11 font-mono" 
+                  />
+                </div>
                 <div className="space-y-2">
                   <Label className="text-[10px] uppercase font-bold text-slate-400 ml-1">Digits Padding</Label>
                   <Input 
                     type="number"
                     min="1"
+                    max="12"
                     value={formData.padding}
-                    onChange={e => setFormData({ ...formData, padding: parseInt(e.target.value) || 1 })}
+                    onChange={e => setFormData({ ...formData, padding: Math.min(12, Math.max(1, parseInt(e.target.value) || 1)) })}
                     className="rounded-xl bg-slate-50 border-none h-11" 
                   />
                 </div>
@@ -233,7 +237,7 @@ export default function NumberSeriesPage() {
                     type="number"
                     min="1"
                     value={formData.nextNumber}
-                    onChange={e => setFormData({ ...formData, nextNumber: parseInt(e.target.value) || 1 })}
+                    onChange={e => setFormData({ ...formData, nextNumber: Math.max(1, parseInt(e.target.value) || 1) })}
                     className="rounded-xl bg-slate-50 border-none h-11" 
                   />
                 </div>
@@ -242,7 +246,7 @@ export default function NumberSeriesPage() {
              <div className="p-4 rounded-2xl bg-blue-50 border border-blue-100">
                 <p className="text-[10px] uppercase font-black text-blue-400 tracking-widest mb-1">Live Preview</p>
                 <p className="text-2xl font-mono font-bold text-blue-700 tracking-tight">
-                  {formData.prefix}{String(formData.nextNumber).padStart(formData.padding, '0')}{formData.suffix}
+                  {formData.prefix}{String(formData.nextNumber).padStart(formData.padding, '0')}
                 </p>
              </div>
           </div>

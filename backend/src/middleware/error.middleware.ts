@@ -10,8 +10,10 @@ export const errorMiddleware = (
 ) => {
   logger.error(`${err.name}: ${err.message}`, err.stack);
 
-  let status = err.status || HttpStatus.INTERNAL_SERVER_ERROR;
-  let message = err.message || 'Something went wrong';
+  const isProd = process.env.NODE_ENV === 'production';
+  const rawStatus = typeof err?.status === 'number' ? err.status : HttpStatus.INTERNAL_SERVER_ERROR;
+  let status = rawStatus >= 400 && rawStatus < 600 ? rawStatus : HttpStatus.INTERNAL_SERVER_ERROR;
+  let message = status >= 500 && isProd ? 'An unexpected internal error occurred.' : (err.message || 'Something went wrong');
 
   // Handle Prisma errors
   if (err.name === 'PrismaClientValidationError') {
@@ -32,10 +34,13 @@ export const errorMiddleware = (
     } else if (targets.includes('name')) {
       message = 'A record with this name already exists.';
     }
+  } else if (err.code === 'P2025') {
+    status = HttpStatus.NOT_FOUND;
+    message = 'Requested record was not found.';
   }
 
   return sendResponse(res, status, message, null, {
-    code: err.code,
+    code: status >= 500 && isProd ? undefined : err.code,
     details: process.env.NODE_ENV === 'development' ? err.stack : undefined,
   });
 };

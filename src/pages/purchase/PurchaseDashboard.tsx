@@ -42,6 +42,7 @@ import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { cn } from "@/lib/utils";
 import { api } from "@/lib/api";
+import { downloadCsv } from "@/lib/spreadsheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "sonner";
 import { useNavigate } from "react-router-dom";
@@ -190,12 +191,17 @@ export default function PurchaseDashboard() {
     }
   }, [loading, smartAlerts]);
 
-  const handleExport = (type: "csv" | "excel" | "pdf") => {
-    toast.success(`Exporting ${type.toUpperCase()} report...`);
-    // Mock export logic - in real scenario this would trigger a download from backend
-    setTimeout(() => {
-      toast.info("Report downloaded successfully");
-    }, 1500);
+  const handleExport = (_type: "csv" | "excel" | "pdf") => {
+    if (!topVendors.length) {
+      toast.error("No vendor spend data to export");
+      return;
+    }
+    downloadCsv(
+      `purchase_top_vendors_${format(new Date(), "yyyy_MM_dd")}.csv`,
+      ["Vendor", "Spend Amount", "Share (%)"],
+      topVendors.map((v) => [v.name, v.amount, v.percentage])
+    );
+    toast.success("Vendor spend CSV downloaded successfully");
   };
 
   const getStatusColor = (status: string) => {

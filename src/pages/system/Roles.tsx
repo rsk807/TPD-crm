@@ -180,7 +180,7 @@ export default function RolesPage() {
     try {
       // 1. Get all definitions
       const permsRes = await api.get('/permissions');
-      let allPermsList = permsRes.data || [];
+      const allPermsList = permsRes.data || [];
       setAllPermissions(allPermsList);
 
       // 2. Fetch specific role profile to acquire assigned permissions list

@@ -41,6 +41,7 @@ import {
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
+import { downloadCsv } from "@/lib/spreadsheet";
 
 const COLORS = ["#3b82f6", "#10b981", "#6366f1", "#f59e0b", "#ef4444", "#8b5cf6", "#ec4899", "#14b8a6"];
 
@@ -93,19 +94,13 @@ export default function PurchaseReport() {
     const headers = ["PO Number", "Vendor", "Date", "Status", "Total Amount"];
     const rows = reportData.purchaseOrders.map((po: any) => [
       po.poNumber || po.id,
-      `"${po.vendor?.name || po.vendorName || 'Vendor'}"`,
+      po.vendor?.name || po.vendorName || 'Vendor',
       new Date(po.date || po.createdAt).toLocaleDateString(),
       po.status,
       po.totalAmount || 0
     ]);
 
-    const csvContent = [headers.join(","), ...rows.map(r => r.join(","))].join("\n");
-    const blob = new Blob([csvContent], { type: "text/csv" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `purchase_report_${new Date().toISOString().split('T')[0]}.csv`;
-    a.click();
+    downloadCsv(`purchase_report_${new Date().toISOString().split('T')[0]}.csv`, headers, rows);
     toast.success("Purchase report exported successfully");
   };
 

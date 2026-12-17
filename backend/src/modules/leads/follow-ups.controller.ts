@@ -2,6 +2,7 @@ import { Request } from 'express';
 import { BaseController } from '../../controllers/base.controller.js';
 import prisma from '../../prisma/index.js';
 import { resetFollowUpReminderLogs } from '../../services/follow-up-reminder.service.js';
+import { getOwnershipFilter, findScopedOrThrow, isUnrestrictedScope } from '../../utils/auth-helper.js';
 
 export function computeFollowUpDynamicStatus(followUp: { scheduledAt: Date | string; completedAt?: Date | string | null; status: string }): 'PENDING' | 'DUE_TODAY' | 'OVERDUE' | 'COMPLETED' | 'CANCELLED' {
   if (followUp.status === 'COMPLETED') return 'COMPLETED';
@@ -61,6 +62,8 @@ export async function getOrCreateFollowUpTodoGroup(tx: any) {
 export class FollowUpsController extends BaseController {
   getByLeadId = this.handleRequest(async (req: Request) => {
     const { leadId } = req.params;
+    const ownershipFilter = await getOwnershipFilter(req, 'leads');
+    await findScopedOrThrow(prisma.lead, leadId, ownershipFilter, 'Lead');
 
     const followUps = await prisma.followUp.findMany({
       where: { leadId },
@@ -94,6 +97,9 @@ export class FollowUpsController extends BaseController {
     if (!scheduledAt) {
       throw { status: 400, message: 'Scheduled Date & Time is required' };
     }
+
+    const ownershipFilter = await getOwnershipFilter(req, 'leads');
+    await findScopedOrThrow(prisma.lead, leadId, ownershipFilter, 'Lead');
 
     const activeUser = (req as any).user;
     const scheduledDate = new Date(scheduledAt);
@@ -239,6 +245,9 @@ export class FollowUpsController extends BaseController {
     const { leadId, id } = req.params;
     const { title, comment, scheduledAt, assignedTo, priority } = req.body;
 
+    const ownershipFilter = await getOwnershipFilter(req, 'leads');
+    const lead = await findScopedOrThrow<any>(prisma.lead, leadId, ownershipFilter, 'Lead');
+
     const existing = await prisma.followUp.findUnique({
       where: { id },
       include: { linkedTodo: true }
@@ -248,6 +257,14 @@ export class FollowUpsController extends BaseController {
     }
 
     const activeUser = (req as any).user;
+    if (
+      !isUnrestrictedScope(ownershipFilter) &&
+      existing.assignedTo !== activeUser?.id &&
+      existing.createdBy !== activeUser?.id &&
+      lead.assignedUserId !== activeUser?.id
+    ) {
+      throw { status: 403, message: 'You do not have permission to update this follow-up' };
+    }
     const scheduledDate = scheduledAt ? new Date(scheduledAt) : existing.scheduledAt;
 
     const result = await prisma.$transaction(async (tx) => {
@@ -374,6 +391,9 @@ export class FollowUpsController extends BaseController {
   markComplete = this.handleRequest(async (req: Request) => {
     const { leadId, id } = req.params;
 
+    const ownershipFilter = await getOwnershipFilter(req, 'leads');
+    const lead = await findScopedOrThrow<any>(prisma.lead, leadId, ownershipFilter, 'Lead');
+
     const existing = await prisma.followUp.findUnique({
       where: { id },
       include: { linkedTodo: true }
@@ -383,6 +403,14 @@ export class FollowUpsController extends BaseController {
     }
 
     const activeUser = (req as any).user;
+    if (
+      !isUnrestrictedScope(ownershipFilter) &&
+      existing.assignedTo !== activeUser?.id &&
+      existing.createdBy !== activeUser?.id &&
+      lead.assignedUserId !== activeUser?.id
+    ) {
+      throw { status: 403, message: 'You do not have permission to complete this follow-up' };
+    }
     const completedAt = new Date();
 
     const result = await prisma.$transaction(async (tx) => {
@@ -456,6 +484,9 @@ export class FollowUpsController extends BaseController {
   cancel = this.handleRequest(async (req: Request) => {
     const { leadId, id } = req.params;
 
+    const ownershipFilter = await getOwnershipFilter(req, 'leads');
+    const lead = await findScopedOrThrow<any>(prisma.lead, leadId, ownershipFilter, 'Lead');
+
     const existing = await prisma.followUp.findUnique({
       where: { id },
       include: { linkedTodo: true }
@@ -465,6 +496,14 @@ export class FollowUpsController extends BaseController {
     }
 
     const activeUser = (req as any).user;
+    if (
+      !isUnrestrictedScope(ownershipFilter) &&
+      existing.assignedTo !== activeUser?.id &&
+      existing.createdBy !== activeUser?.id &&
+      lead.assignedUserId !== activeUser?.id
+    ) {
+      throw { status: 403, message: 'You do not have permission to cancel this follow-up' };
+    }
 
     const result = await prisma.$transaction(async (tx) => {
       const followUp = await tx.followUp.update({

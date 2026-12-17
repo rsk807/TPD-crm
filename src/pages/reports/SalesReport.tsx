@@ -48,6 +48,7 @@ import {
 } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
+import { downloadCsv } from "@/lib/spreadsheet";
 import { api } from "@/lib/api";
 
 const COLORS = ["#3b82f6", "#10b981", "#6366f1", "#f59e0b", "#ef4444", "#8b5cf6", "#ec4899", "#14b8a6"];
@@ -103,20 +104,14 @@ export default function SalesReport() {
     const headers = ["Invoice #", "Customer", "Date", "Due Date", "Status", "Total Amount"];
     const rows = reportData.invoices.map((inv: any) => [
       inv.invoiceNumber || inv.id,
-      `"${inv.customerName || inv.customerId || 'Customer'}"`,
+      inv.customerName || inv.customerId || 'Customer',
       new Date(inv.issueDate || inv.createdAt).toLocaleDateString(),
       new Date(inv.dueDate).toLocaleDateString(),
       inv.status,
       inv.totalAmount || 0
     ]);
     
-    const csvContent = [headers.join(","), ...rows.map(r => r.join(","))].join("\n");
-    const blob = new Blob([csvContent], { type: "text/csv" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `sales_report_${new Date().toISOString().split('T')[0]}.csv`;
-    a.click();
+    downloadCsv(`sales_report_${new Date().toISOString().split('T')[0]}.csv`, headers, rows);
     toast.success("Sales report exported successfully");
   };
 

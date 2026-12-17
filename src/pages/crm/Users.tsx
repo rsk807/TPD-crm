@@ -63,6 +63,7 @@ import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { ColumnVisibilityDropdown } from "@/components/shared/ColumnVisibilityDropdown";
 import { useAuth } from "@/lib/AuthContext";
+import { downloadCsv } from "@/lib/spreadsheet";
 import { TIMEZONE_OPTIONS } from "@/lib/constants/timezones";
 import { getActiveUsers } from "@/lib/resolvers";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
@@ -80,6 +81,7 @@ type User = {
   mobile: string;
   designation: string;
   status: string;
+  loginAccess?: boolean;
   createdAt: string;
   department?: { id: string; name: string };
   location?: { id: string; name: string };
@@ -368,25 +370,19 @@ export default function UsersPage() {
       toast.error("Nothing to export");
       return;
     }
-    const escape = (v: any) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-    const rows = [
-      ['Name', 'Employee Code', 'Email', 'Mobile', 'Designation', 'Department', 'Roles', 'Status', 'Last Login'],
-      ...users.map((u: any) => [
-        `${u.firstName ?? ''} ${u.lastName ?? ''}`.trim(),
-        u.employeeCode, u.email, u.mobile, u.designation,
-        u.department?.name ?? '',
-        (u.roles ?? []).map((r: any) => r.name).join(' | '),
-        u.status,
-        u.lastLogin ? new Date(u.lastLogin).toLocaleString() : 'Never',
-      ]),
-    ];
-    const blob = new Blob([rows.map(r => r.map(escape).join(',')).join('\n')], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'users.csv';
-    a.click();
-    URL.revokeObjectURL(url);
+    const headers = ['Name', 'Employee Code', 'Email', 'Mobile', 'Designation', 'Department', 'Roles', 'Status', 'Last Login'];
+    const rows = users.map((u: any) => [
+      `${u.firstName ?? ''} ${u.lastName ?? ''}`.trim(),
+      u.employeeCode,
+      u.email,
+      u.mobile,
+      u.designation,
+      u.department?.name ?? '',
+      (u.roles ?? []).map((r: any) => r.name).join(' | '),
+      u.status,
+      u.lastLogin ? new Date(u.lastLogin).toLocaleString() : 'Never',
+    ]);
+    downloadCsv('users.csv', headers, rows);
     toast.success(`Exported ${users.length} users`);
   };
 

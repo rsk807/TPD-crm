@@ -2,7 +2,7 @@ import { Request } from 'express';
 import { BaseController } from '../../controllers/base.controller.js';
 import prisma from '../../prisma/index.js';
 import { getOwnershipFilter } from '../../utils/auth-helper.js';
-import { isSuperRole } from '../../permissions/index.js';
+import { isSuperRole, isAdminRole } from '../../permissions/index.js';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -25,7 +25,7 @@ export class CRMController extends BaseController {
 
     const user = (req as any).user;
     const isSuper = isSuperRole(user?.roles || []);
-    const isGlobalAdmin = isSuper || (user?.roles || []).some((r: string) => r.toLowerCase().includes('admin'));
+    const isGlobalAdmin = isSuper || isAdminRole(user?.roles || []);
 
     const followUpScope: any = isGlobalAdmin ? {} : {
       OR: [

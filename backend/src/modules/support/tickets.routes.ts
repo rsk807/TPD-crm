@@ -10,7 +10,6 @@ const canEdit = checkAnyPermission(['ticket.update', 'ticket.manage']);
 
 router.get('/', canView, controller.getAll);
 router.get('/stats', canView, controller.getDashboardStats);
-router.post('/seed', checkPermissions(['ticket.manage']), controller.seed);
 router.get('/:id', canView, controller.getById);
 router.post('/', checkPermissions(['ticket.create']), controller.create);
 router.put('/:id', canEdit, controller.update);

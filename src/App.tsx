@@ -8,6 +8,7 @@ import { BrowserRouter, Routes, Route, Navigate, Link } from "react-router-dom";
 import { AppLayout } from "./components/AppLayout";
 import { DashboardPage } from "./pages/Dashboard";
 import { LoginPage } from "./pages/Login";
+import { AcceptInvitationPage } from "./pages/AcceptInvitation";
 import SalesDashboard from "./pages/sales/SalesDashboard";
 import { MarketingLeadsPage } from "./pages/sales/MarketingLeads";
 import LeadsPage from "./pages/sales/Leads";
@@ -100,6 +101,7 @@ export default function App() {
       <Routes>
         {/* Auth Routes */}
         <Route path="/login" element={<LoginPage />} />
+        <Route path="/accept-invitation" element={<AcceptInvitationPage />} />
 
         {/* Protected App Routes */}
         <Route element={<AppLayout />}>
@@ -186,7 +188,7 @@ export default function App() {
           <Route path="/reports/purchase" element={<PermissionGuard required={["reports.purchase"]}><PurchaseReport /></PermissionGuard>} />
           <Route path="/reports/stock" element={<PermissionGuard required={["reports.stock"]}><StockReport /></PermissionGuard>} />
           <Route path="/reports/finance" element={<PermissionGuard required={["reports.finance"]}><FinanceReport /></PermissionGuard>} />
-          <Route path="/reports/efficiency" element={<PermissionGuard required={["customer.view", "lead.view"]}><CRMEfficiencyReport /></PermissionGuard>} />
+          <Route path="/reports/efficiency" element={<PermissionGuard required="reports.sales"><CRMEfficiencyReport /></PermissionGuard>} />
 
           {/* Organization Calendar */}
           <Route path="/calendar" element={<PermissionGuard required="dashboard.view"><CalendarPage /></PermissionGuard>} />
@@ -194,7 +196,7 @@ export default function App() {
           {/* System Module */}
           <Route path="/system/roles" element={<PermissionGuard required="role.view"><RolesPage /></PermissionGuard>} />
           <Route path="/system/permissions" element={<PermissionGuard required="permission.view"><PermissionsPage /></PermissionGuard>} />
-          <Route path="/system/docs" element={<DocumentationPage />} />
+          <Route path="/system/docs" element={<PermissionGuard required="settings.view"><DocumentationPage /></PermissionGuard>} />
           
           {/* Settings Sub-routes */}
           <Route path="/system/settings" element={<Navigate to="/system/settings/general" replace />} />
@@ -207,8 +209,8 @@ export default function App() {
           <Route path="/system/settings/number-series" element={<PermissionGuard required="settings.view"><NumberSeriesPage /></PermissionGuard>} />
           <Route path="/system/settings/audit-log" element={<PermissionGuard required="audit.view"><AuditLogPage /></PermissionGuard>} />
           <Route path="/system/settings/system-info" element={<PermissionGuard required="settings.view"><SystemInfoPage /></PermissionGuard>} />
-          <Route path="/system/explorer" element={<PermissionGuard required={["settings.view", "role.view"]}><DataExplorerPage /></PermissionGuard>} />
-          <Route path="/system/operations" element={<PermissionGuard required={["settings.view", "role.view"]}><SystemOperationsPage /></PermissionGuard>} />
+          <Route path="/system/explorer" element={<PermissionGuard required="audit.view"><DataExplorerPage /></PermissionGuard>} />
+          <Route path="/system/operations" element={<PermissionGuard required={["settings.view", "audit.view"]}><SystemOperationsPage /></PermissionGuard>} />
 
           <Route path="*" element={<Navigate to="/dashboard" replace />} />
         </Route>

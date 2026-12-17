@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { usePermission } from "@/lib/AuthContext";
+import { downloadCsv } from "@/lib/spreadsheet";
 import { Input } from "@/components/ui/input";
 import { Card } from "@/components/ui/card";
 import { DataPagination } from "@/components/common/DataPagination";
@@ -133,20 +134,17 @@ export default function QuotationsPage() {
       toast.error("No quotations to export");
       return;
     }
-    const header = "Quotation #,Title,Customer,Issue Date,Valid Until,Total Amount,Status\n";
-    const rows = quotations.map(q => {
-      const issue = q.issueDate ? format(new Date(q.issueDate), "yyyy-MM-dd") : "";
-      const valid = q.validUntil ? format(new Date(q.validUntil), "yyyy-MM-dd") : "";
-      return `"${q.number || ''}","${q.title || ''}","${q.customerName || ''}","${issue}","${valid}",${q.totalAmount || 0},"${q.status || ''}"`;
-    }).join("\n");
-    const blob = new Blob([header + rows], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.setAttribute("download", `quotations_export_${format(new Date(), "yyyy_MM_dd")}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
+    const headers = ["Quotation #", "Title", "Customer", "Issue Date", "Valid Until", "Total Amount", "Status"];
+    const rows = quotations.map((q) => [
+      q.number || '',
+      q.title || '',
+      q.customerName || '',
+      q.issueDate ? format(new Date(q.issueDate), "yyyy-MM-dd") : "",
+      q.validUntil ? format(new Date(q.validUntil), "yyyy-MM-dd") : "",
+      q.totalAmount || 0,
+      q.status || ''
+    ]);
+    downloadCsv(`quotations_export_${format(new Date(), "yyyy_MM_dd")}.csv`, headers, rows);
     toast.success("Quotations exported successfully");
   };
 

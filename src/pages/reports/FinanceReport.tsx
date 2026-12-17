@@ -31,6 +31,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { api } from "@/lib/api";
+import { downloadCsv } from "@/lib/spreadsheet";
 import { toast } from "sonner";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
@@ -82,22 +83,17 @@ export default function FinanceReport() {
       return;
     }
 
-    const rows = [
+    downloadCsv(
+      `financial_statement_${new Date().toISOString().split('T')[0]}.csv`,
       ["Metric", "Amount (USD)"],
-      ["Total Income (Invoiced)", reportData.totalIncome || 0],
-      ["Total Expenses (Approved)", reportData.totalExpenses || 0],
-      ["Net Operating Profit", reportData.profit || 0],
-      ["Accounts Receivable (Unpaid Invoices)", reportData.unpaidInvoices || 0],
-      ["Accounts Payable (Unpaid Bills)", reportData.unpaidBills || 0],
-    ];
-
-    const csvContent = rows.map(r => r.join(",")).join("\n");
-    const blob = new Blob([csvContent], { type: "text/csv" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `financial_statement_${new Date().toISOString().split('T')[0]}.csv`;
-    a.click();
+      [
+        ["Total Income (Invoiced)", reportData.totalIncome || 0],
+        ["Total Expenses (Approved)", reportData.totalExpenses || 0],
+        ["Net Operating Profit", reportData.profit || 0],
+        ["Accounts Receivable (Unpaid Invoices)", reportData.unpaidInvoices || 0],
+        ["Accounts Payable (Unpaid Bills)", reportData.unpaidBills || 0],
+      ]
+    );
     toast.success("Financial statement exported successfully");
   };
 

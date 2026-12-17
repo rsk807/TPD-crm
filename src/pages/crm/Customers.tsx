@@ -6,7 +6,6 @@ import {
   Edit2,
   Trash2,
   Download,
-  Upload,
   Filter,
   Columns,
   ChevronLeft,
@@ -25,6 +24,7 @@ import {
 } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 import { usePermission } from "@/lib/AuthContext";
+import { downloadCsv } from "@/lib/spreadsheet";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card } from "@/components/ui/card";
@@ -396,31 +396,30 @@ export default function CustomersPage() {
       toast.error("No customers to export");
       return;
     }
-    const headers = ["Company Name", "Contact Person", "Email", "Phone", "Status", "City", "State", "Country", "GSTIN"];
-    const rows = customers.map(c => [
-      `"${(c.companyName || '').replace(/"/g, '""')}"`,
-      `"${(c.name || '').replace(/"/g, '""')}"`,
-      `"${(c.email || '').replace(/"/g, '""')}"`,
-      `"${(c.phone || '').replace(/"/g, '""')}"`,
-      `"${(c.status || '').replace(/"/g, '""')}"`,
-      `"${(c.city || '').replace(/"/g, '""')}"`,
-      `"${(c.state || '').replace(/"/g, '""')}"`,
-      `"${(c.country || '').replace(/"/g, '""')}"`,
-      `"${(c.gstin || '').replace(/"/g, '""')}"`
+    const headers = [
+      "Company Name",
+      "Contact Person",
+      "Email",
+      "Phone",
+      "Type",
+      "Status",
+      "Source",
+      "Address",
+      "Created At"
+    ];
+    const rows = customers.map((c) => [
+      c.companyName || "",
+      c.name || "",
+      c.email || "",
+      c.phone || "",
+      c.type || "",
+      c.status || "",
+      c.source || "",
+      c.address || "",
+      c.createdAt ? new Date(c.createdAt).toISOString().split("T")[0] : ""
     ]);
-    const csvContent = "data:text/csv;charset=utf-8," + [headers.join(","), ...rows.map(e => e.join(","))].join("\n");
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
-    link.setAttribute("download", `customers_${new Date().toISOString().split('T')[0]}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    downloadCsv(`customers_${new Date().toISOString().split('T')[0]}.csv`, headers, rows);
     toast.success("Customers exported successfully");
-  };
-
-  const handleImport = () => {
-    toast.info("Import modal would open here.");
   };
 
   return (
@@ -441,12 +440,6 @@ export default function CustomersPage() {
             <Button onClick={handleExport} variant="outline" className="dark:bg-slate-900 dark:border-slate-800 dark:text-slate-200 font-bold h-10 px-4 rounded-lg shadow-sm gap-2">
               <Download className="h-4 w-4 text-slate-400" />
               <span>Export</span>
-            </Button>
-          )}
-          {can('customer.create') && (
-            <Button onClick={handleImport} variant="outline" className="dark:bg-slate-900 dark:border-slate-800 dark:text-slate-200 font-bold h-10 px-4 rounded-lg shadow-sm gap-2">
-              <Upload className="h-4 w-4 text-slate-400" />
-              <span>Import</span>
             </Button>
           )}
           <Dialog open={isCustomerModalOpen} onOpenChange={(open) => {

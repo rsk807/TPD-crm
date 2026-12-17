@@ -6,6 +6,7 @@ export interface StructuredAuditPayload {
   target?: string;
   source?: 'bootstrap' | 'auth' | 'cli' | 'admin_panel' | 'system';
   result?: 'SUCCESS' | 'FAILED' | 'REPAIRED' | 'BLOCKED';
+  reason?: string;
   message?: string;
   metadata?: Record<string, any>;
 }
@@ -43,6 +44,7 @@ export const auditLog = async (
         target: details.target,
         source: details.source ?? 'system',
         result: details.result ?? 'SUCCESS',
+        reason: details.reason,
         message: details.message,
         metadata: details.metadata ? sanitizeAuditMetadata(details.metadata) : undefined,
       };

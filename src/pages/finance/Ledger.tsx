@@ -38,6 +38,7 @@ import { cn } from "@/lib/utils";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
+import { downloadCsv } from "@/lib/spreadsheet";
 
 type LedgerEntry = {
   id: string;
@@ -142,20 +143,13 @@ export default function LedgerPage() {
       e.id,
       e.date,
       e.type,
-      `"${(e.description || '').replace(/"/g, '""')}"`,
+      e.description || '',
       e.debit,
       e.credit,
       e.balance,
       e.reference || ""
     ]);
-    
-    const csvContent = [headers, ...rows].map(r => r.join(",")).join("\n");
-    const blob = new Blob([csvContent], { type: "text/csv" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `ledger_export_${new Date().toISOString().split('T')[0]}.csv`;
-    a.click();
+    downloadCsv(`ledger_export_${new Date().toISOString().split('T')[0]}.csv`, headers, rows);
     toast.success("Ledger exported successfully");
   };
 

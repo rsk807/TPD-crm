@@ -27,7 +27,7 @@ export default function DocumentationPage() {
 
          <div className="relative z-10 space-y-4 px-6">
             <h1 className="text-4xl md:text-5xl font-black text-white tracking-tight">Documentation & Guides</h1>
-            <p className="text-slate-400 text-lg max-w-2xl mx-auto">Learn how to build, scale and manage your business using the VeltroxCRM framework.</p>
+            <p className="text-slate-400 text-lg max-w-2xl mx-auto">Learn how to build, scale and manage your business using TPD_CRM.</p>
             
             <div className="max-w-xl mx-auto relative mt-8">
               <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-slate-500" />

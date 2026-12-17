@@ -50,11 +50,12 @@ export class HealthController {
       };
     } catch (err: any) {
       const latencyMs = Date.now() - startTime;
+      const isProd = process.env.NODE_ENV === 'production';
       return {
         status: 'unreachable',
         classification: 'required',
         latencyMs,
-        error: err?.message || String(err),
+        error: isProd ? 'Database connection check failed' : (err?.message || String(err)),
       };
     }
   }

@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { usePermission } from "@/lib/AuthContext";
+import { downloadCsv } from "@/lib/spreadsheet";
 import { Card } from "@/components/ui/card";
 import { DataPagination } from "@/components/common/DataPagination";
 import { Badge } from "@/components/ui/badge";
@@ -208,22 +209,15 @@ export default function SupportTicketsPage() {
     }
     const headers = ["Ticket ID", "Subject", "Customer", "Priority", "Status", "Department", "Created At"];
     const rows = tickets.map(t => [
-      `"${(t.ticketId || t.number || '').replace(/"/g, '""')}"`,
-      `"${(t.subject || '').replace(/"/g, '""')}"`,
-      `"${(t.customerName || t.customer?.name || '').replace(/"/g, '""')}"`,
-      `"${(t.priority || '').replace(/"/g, '""')}"`,
-      `"${(t.status || '').replace(/"/g, '""')}"`,
-      `"${(t.department || '').replace(/"/g, '""')}"`,
-      `"${(t.createdAt || '').slice(0, 10)}"`
+      t.ticketId || t.number || '',
+      t.subject || '',
+      t.customerName || t.customer?.name || '',
+      t.priority || '',
+      t.status || '',
+      t.department || '',
+      (t.createdAt || '').slice(0, 10)
     ]);
-    const csvContent = "data:text/csv;charset=utf-8," + [headers.join(","), ...rows.map(e => e.join(","))].join("\n");
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
-    link.setAttribute("download", `tickets_export_${new Date().toISOString().split('T')[0]}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    downloadCsv(`tickets_export_${new Date().toISOString().split('T')[0]}.csv`, headers, rows);
     toast.success("Tickets exported successfully");
   };
 

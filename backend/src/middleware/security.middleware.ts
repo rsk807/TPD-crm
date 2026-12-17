@@ -1,5 +1,5 @@
 import { Request, Response, NextFunction } from 'express';
-import rateLimit from 'express-rate-limit';
+import { rateLimit } from 'express-rate-limit';
 import { sendResponse, HttpStatus } from '../utils/response.js';
 import { isHealthEndpoint } from './rate-limit.middleware.js';
 
@@ -12,10 +12,10 @@ export { isHealthEndpoint };
  */
 export const authRateLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: process.env.NODE_ENV === 'production' ? 60 : 120,
+  max: process.env.NODE_ENV === 'production' ? 20 : 120,
   standardHeaders: 'draft-7',
   legacyHeaders: false,
-  skip: (req) => isHealthEndpoint(req),
+  skip: (req) => isHealthEndpoint(req) || req.method === 'GET',
   message: {
     success: false,
     status: 429,
@@ -61,7 +61,12 @@ const FORBIDDEN_PATTERNS = [
 
 export const pathSanitizationMiddleware = (req: Request, res: Response, next: NextFunction) => {
   const urlPath = req.path || '';
-  const decodedPath = decodeURIComponent(req.originalUrl || req.url || '');
+  let decodedPath: string;
+  try {
+    decodedPath = decodeURIComponent(req.originalUrl || req.url || '');
+  } catch {
+    return sendResponse(res, HttpStatus.BAD_REQUEST, 'Malformed request URL.');
+  }
 
   if (urlPath.includes('..') || decodedPath.includes('..') || decodedPath.includes('%2e%2e')) {
     return sendResponse(res, HttpStatus.FORBIDDEN, 'Access denied: Path traversal detected.');

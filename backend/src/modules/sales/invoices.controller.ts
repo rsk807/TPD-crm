@@ -1,42 +1,48 @@
 import { Request } from 'express';
+import { Prisma } from '@prisma/client';
 import { BaseController } from '../../controllers/base.controller.js';
 import prisma from '../../prisma/index.js';
 import { getAndIncrementNextNumber } from '../../utils/number-series.js';
-import { getOwnershipFilter } from '../../utils/auth-helper.js';
+import { getOwnershipFilter, composeScopedWhere, findScopedOrThrow } from '../../utils/auth-helper.js';
+import {
+  assertNonNegativeDecimal,
+  assertPositiveDecimal,
+  calculateTotals,
+  decimalToNumber,
+  roundMoney,
+  toDecimal,
+} from '../../utils/calculations.js';
 
 export class InvoicesController extends BaseController {
   getAll = this.handleRequest(async (req: Request) => {
     const { status, search, page = 1, limit = 10, customerId } = req.query;
-    const skip = (Number(page) - 1) * Number(limit);
+    const pageNum = Math.max(1, Number(page) || 1);
+    const limitNum = Math.min(100, Math.max(1, Number(limit) || 10));
+    const skip = (pageNum - 1) * limitNum;
 
-    const conditions: any[] = [];
-    
     const ownershipFilter = await getOwnershipFilter(req, 'sales_data');
-    if (ownershipFilter.customerId) {
+    const conditions: any[] = [];
+    if (ownershipFilter && Object.keys(ownershipFilter).length > 0) {
       conditions.push(ownershipFilter);
     }
-    
+
     if (customerId) {
-        const cId = String(customerId);
-        conditions.push({
-            OR: [
-                { customerId: cId },
-                { customerName: { contains: cId, mode: 'insensitive' } }
-            ]
-        });
+      const cId = String(customerId);
+      conditions.push({
+        OR: [
+          { customerId: cId },
+          { customerName: { contains: cId, mode: 'insensitive' } }
+        ]
+      });
     }
 
     if (status && status !== 'all') {
-      let statusList: string[] = [];
-      if (typeof status === 'string') {
-        statusList = status.split(',');
-      } else if (Array.isArray(status)) {
-        statusList = status.map(s => String(s));
-      } else {
-        statusList = [String(status)];
-      }
-
-      // Normalize common status variations
+      const statusList =
+        typeof status === 'string'
+          ? status.split(',')
+          : Array.isArray(status)
+            ? status.map(s => String(s))
+            : [String(status)];
       if (statusList.includes('sent')) statusList.push('unpaid');
       conditions.push({ status: { in: statusList } });
     }
@@ -59,19 +65,17 @@ export class InvoicesController extends BaseController {
         include: { payments: true },
         orderBy: { issueDate: 'desc' },
         skip,
-        take: Number(limit)
+        take: limitNum
       }),
       prisma.invoice.count({ where })
     ]);
 
-    // Calculate aging summary
     const today = new Date();
     const allUnpaid = await prisma.invoice.findMany({
-      where: { 
-        ...(ownershipFilter.customerId ? { customerId: ownershipFilter.customerId } : {}),
+      where: composeScopedWhere(ownershipFilter, {
         status: { notIn: ['paid', 'void', 'draft'] },
         balance: { gt: 0 }
-      }
+      })
     });
 
     const agingSummary = {
@@ -84,15 +88,16 @@ export class InvoicesController extends BaseController {
 
     allUnpaid.forEach(inv => {
       const dueDate = new Date(inv.dueDate);
-      const diffDays = Math.ceil((today.getTime() - dueDate.getTime()) / (1000 * 60 * 60 * 24));
+      const diffDays = Math.ceil((today.getTime() - dueDate.getTime()) / (1000 * 3600 * 24));
+      const bal = decimalToNumber(inv.balance);
 
       if (diffDays <= 0) {
-        agingSummary.current += inv.balance || 0;
+        agingSummary.current = decimalToNumber(roundMoney(agingSummary.current + bal));
       } else {
-        agingSummary.totalOverdue += inv.balance || 0;
-        if (diffDays <= 30) agingSummary.oneToThirty += inv.balance || 0;
-        else if (diffDays <= 60) agingSummary.thirtyToSixty += inv.balance || 0;
-        else agingSummary.sixtyPlus += inv.balance || 0;
+        agingSummary.totalOverdue = decimalToNumber(roundMoney(agingSummary.totalOverdue + bal));
+        if (diffDays <= 30) agingSummary.oneToThirty = decimalToNumber(roundMoney(agingSummary.oneToThirty + bal));
+        else if (diffDays <= 60) agingSummary.thirtyToSixty = decimalToNumber(roundMoney(agingSummary.thirtyToSixty + bal));
+        else agingSummary.sixtyPlus = decimalToNumber(roundMoney(agingSummary.sixtyPlus + bal));
       }
     });
 
@@ -101,77 +106,113 @@ export class InvoicesController extends BaseController {
       summary: agingSummary,
       pagination: {
         total,
-        page: Number(page),
-        limit: Number(limit),
-        pages: Math.ceil(total / Number(limit))
+        page: pageNum,
+        limit: limitNum,
+        pages: Math.ceil(total / limitNum)
       }
     };
   });
 
   getById = this.handleRequest(async (req: Request) => {
     const ownershipFilter = await getOwnershipFilter(req, 'sales_data');
-    const item = await prisma.invoice.findUnique({
-      where: { id: req.params.id },
-      include: { payments: { orderBy: { date: 'desc' } } }
-    });
-    if (!item) return null;
-    if (ownershipFilter.customerId && (!ownershipFilter.customerId.customerId || !ownershipFilter.customerId.customerId.in.includes(item.customerId)) && (!ownershipFilter.customerId.in || !ownershipFilter.customerId.in.includes(item.customerId))) {
-        throw { status: 403, message: 'You do not have access to this invoice' };
-    }
-    return item;
+    return await findScopedOrThrow(
+      prisma.invoice,
+      req.params.id,
+      ownershipFilter,
+      'Invoice',
+      { include: { payments: { orderBy: { date: 'desc' } } } }
+    );
   });
 
   create = this.handleRequest(async (req: Request) => {
-    const { 
-      number, customerId, customerName, issueDate, dueDate, 
-      amount, discount, discountType, discountValue, taxAmount, totalAmount, status, items, notes, terms, orderId 
-    } = req.body;
-    
-    const docNumber = (number && String(number).trim() !== '') 
-      ? String(number).trim() 
-      : await getAndIncrementNextNumber('invoice');
+    const {
+      number, customerId, customerName, issueDate, dueDate,
+      amount, discount, discountType, discountValue, taxAmount, totalAmount, status, items, notes, terms, orderId
+    } = req.body || {};
 
-    return await prisma.invoice.create({
-      data: {
-        number: docNumber,
-        customerId,
-        customerName,
-        issueDate: (issueDate && issueDate !== "") ? new Date(issueDate) : new Date(),
-        dueDate: (dueDate && dueDate !== "") ? new Date(dueDate) : new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
-        amount: parseFloat(amount),
-        discount: parseFloat(discount || 0),
-        discountType: discountType || 'Fixed',
-        discountValue: parseFloat(discountValue || 0),
-        taxAmount: taxAmount ? parseFloat(taxAmount) : 0,
-        totalAmount: parseFloat(totalAmount),
-        balance: parseFloat(totalAmount),
-        status: status || 'draft',
-        items: items || [],
-        notes,
-        terms,
-        orderId
-      }
+    if (!customerId || typeof customerId !== 'string') {
+      throw { status: 400, message: 'Customer ID is required' };
+    }
+    const ownershipFilter = await getOwnershipFilter(req, 'sales_data');
+    if (ownershipFilter.customerId?.in && !ownershipFilter.customerId.in.includes(customerId)) {
+      throw { status: 403, message: 'You do not have access to create invoices for this customer' };
+    }
+
+    const parsedDiscountType = discountType === 'Percentage' ? 'Percentage' : 'Fixed';
+    let finalAmount = assertNonNegativeDecimal(amount ?? 0, 'Amount');
+    let finalDiscount = assertNonNegativeDecimal(discount ?? 0, 'Discount');
+    let finalTax = assertNonNegativeDecimal(taxAmount ?? 0, 'Tax amount');
+    let finalTotal = assertNonNegativeDecimal(totalAmount ?? 0, 'Total amount');
+    const finalDiscountValue = assertNonNegativeDecimal(discountValue ?? 0, 'Discount value');
+
+    if (Array.isArray(items) && items.length > 0 && items.every((i: any) => i && i.unitPrice !== undefined)) {
+      const calc = calculateTotals(items, parsedDiscountType, finalDiscountValue);
+      finalAmount = calc.subtotal;
+      finalDiscount = calc.discountAmount;
+      finalTax = calc.taxAmount;
+      finalTotal = calc.totalAmount;
+    }
+
+    return await prisma.$transaction(async (tx) => {
+      const docNumber = (number && String(number).trim() !== '')
+        ? String(number).trim()
+        : await getAndIncrementNextNumber('invoice', tx);
+
+      return await tx.invoice.create({
+        data: {
+          number: docNumber,
+          customerId,
+          customerName,
+          issueDate: (issueDate && issueDate !== '') ? new Date(issueDate) : new Date(),
+          dueDate: (dueDate && dueDate !== '') ? new Date(dueDate) : new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+          amount: finalAmount,
+          discount: finalDiscount,
+          discountType: parsedDiscountType,
+          discountValue: finalDiscountValue,
+          taxAmount: finalTax,
+          totalAmount: finalTotal,
+          balance: finalTotal,
+          status: status || 'draft',
+          items: items || [],
+          notes,
+          terms,
+          orderId: orderId || null
+        }
+      });
     });
   });
 
   update = this.handleRequest(async (req: Request) => {
-    const { 
-      number, customerId, customerName, issueDate, dueDate, 
-      amount, discount, discountType, discountValue, taxAmount, totalAmount, status, items, notes, terms, orderId 
-    } = req.body;
-    
-    // If updating total amount, we should also update balance, but this is tricky if payments exist.
-    // In a real app, you'd recalculate balance based on payments.
-    const invoice = await prisma.invoice.findUnique({
-      where: { id: req.params.id },
-      include: { payments: true }
-    });
+    const ownershipFilter = await getOwnershipFilter(req, 'sales_data');
+    const invoice = await findScopedOrThrow<any>(
+      prisma.invoice,
+      req.params.id,
+      ownershipFilter,
+      'Invoice',
+      { include: { payments: true } }
+    );
+    if (invoice.status === 'void') {
+      throw { status: 400, message: 'Voided invoices cannot be modified' };
+    }
 
-    if (!invoice) throw new Error('Invoice not found');
+    const {
+      number, customerId, customerName, issueDate, dueDate,
+      amount, discount, discountType, discountValue, taxAmount, totalAmount, status, items, notes, terms, orderId
+    } = req.body || {};
 
-    const totalPaid = invoice.payments.reduce((acc, p) => acc + p.amount, 0);
-    const newTotalAmount = totalAmount ? parseFloat(totalAmount) : invoice.totalAmount;
-    const newBalance = newTotalAmount - totalPaid;
+    const totalPaid = (invoice.payments || [])
+      .filter((p: any) => p.status === 'Success')
+      .reduce((acc: Prisma.Decimal, p: any) => acc.plus(toDecimal(p.amount, 0)), toDecimal(0));
+
+    const newTotalAmount = totalAmount !== undefined
+      ? assertNonNegativeDecimal(totalAmount, 'Total amount')
+      : toDecimal(invoice.totalAmount, 0);
+
+    if (newTotalAmount.lt(totalPaid)) {
+      throw { status: 400, message: `Total amount (${newTotalAmount.toString()}) cannot be less than paid amount (${totalPaid.toString()})` };
+    }
+
+    const newBalance = roundMoney(newTotalAmount.minus(totalPaid));
 
     return await prisma.invoice.update({
       where: { id: req.params.id },
@@ -179,54 +220,69 @@ export class InvoicesController extends BaseController {
         number,
         customerId,
         customerName,
-        issueDate: (issueDate && issueDate !== "") ? new Date(issueDate) : undefined,
-        dueDate: (dueDate && dueDate !== "") ? new Date(dueDate) : undefined,
-        amount: amount ? parseFloat(amount) : undefined,
-        discount: discount !== undefined ? parseFloat(discount) : undefined,
+        issueDate: (issueDate && issueDate !== '') ? new Date(issueDate) : undefined,
+        dueDate: (dueDate && dueDate !== '') ? new Date(dueDate) : undefined,
+        amount: amount !== undefined ? assertNonNegativeDecimal(amount, 'Amount') : undefined,
+        discount: discount !== undefined ? assertNonNegativeDecimal(discount, 'Discount') : undefined,
         discountType,
-        discountValue: discountValue !== undefined ? parseFloat(discountValue) : undefined,
-        taxAmount: taxAmount !== undefined ? parseFloat(taxAmount) : undefined,
+        discountValue: discountValue !== undefined ? assertNonNegativeDecimal(discountValue, 'Discount value') : undefined,
+        taxAmount: taxAmount !== undefined ? assertNonNegativeDecimal(taxAmount, 'Tax amount') : undefined,
         totalAmount: newTotalAmount,
         balance: newBalance,
         status,
         items,
         notes,
         terms,
-        orderId
+        orderId: orderId !== undefined ? (orderId || null) : undefined
       }
     });
   });
 
   delete = this.handleRequest(async (req: Request) => {
-    // Delete payments first
-    await prisma.payment.deleteMany({ where: { invoiceId: req.params.id } });
+    const ownershipFilter = await getOwnershipFilter(req, 'sales_data');
+    const existing = await findScopedOrThrow<any>(
+      prisma.invoice,
+      req.params.id,
+      ownershipFilter,
+      'Invoice',
+      { include: { payments: true } }
+    );
+    if ((existing.payments || []).length > 0) {
+      throw { status: 400, message: 'Cannot delete an invoice with recorded payments. Void it instead.' };
+    }
     return await prisma.invoice.delete({
       where: { id: req.params.id }
     });
   });
 
   recordPayment = this.handleRequest(async (req: Request) => {
-    const { amount, date, method, note, reference } = req.body;
+    const { amount, date, method, note, reference } = req.body || {};
     const invoiceId = req.params.id;
+    const ownershipFilter = await getOwnershipFilter(req, 'sales_data');
+    await findScopedOrThrow(prisma.invoice, invoiceId, ownershipFilter, 'Invoice');
 
-    const invoice = await prisma.invoice.findUnique({
-      where: { id: invoiceId },
-      include: { payments: true }
-    });
-
-    if (!invoice) throw new Error('Invoice not found');
-
-    const paymentAmount = parseFloat(amount);
-    const newBalance = invoice.balance - paymentAmount;
-
-    let status = invoice.status;
-    if (newBalance <= 0) {
-      status = 'paid';
-    } else {
-      status = 'partial';
+    const paymentAmount = assertPositiveDecimal(amount, 'Payment amount');
+    const parsedDate = (date && date !== '') ? new Date(date) : new Date();
+    if (Number.isNaN(parsedDate.getTime())) {
+      throw { status: 400, message: 'Invalid payment date' };
     }
 
-    return await (prisma as any).$transaction(async (tx: any) => {
+    return await prisma.$transaction(async (tx) => {
+      const invoice = await tx.invoice.findUnique({ where: { id: invoiceId } });
+      if (!invoice) throw { status: 404, message: 'Invoice not found' };
+      if (invoice.status === 'void') throw { status: 400, message: 'Cannot record payment on a voided invoice' };
+
+      const currentBalance = toDecimal(invoice.balance, 0);
+      if (currentBalance.lte(0) || invoice.status === 'paid') {
+        throw { status: 409, message: 'Invoice is already paid in full' };
+      }
+      if (paymentAmount.gt(currentBalance)) {
+        throw { status: 400, message: `Payment amount (${paymentAmount.toString()}) exceeds invoice balance (${currentBalance.toString()})` };
+      }
+
+      const newBalance = roundMoney(currentBalance.minus(paymentAmount));
+      const status = newBalance.lte(0) ? 'paid' : 'partial';
+
       const receiptNumber = await getAndIncrementNextNumber('RCP', tx);
 
       const payment = await tx.payment.create({
@@ -234,7 +290,7 @@ export class InvoicesController extends BaseController {
           invoiceId,
           receiptNumber,
           amount: paymentAmount,
-          date: date ? new Date(date) : new Date(),
+          date: parsedDate,
           method: method || 'Bank Transfer',
           note,
           reference,
@@ -246,30 +302,38 @@ export class InvoicesController extends BaseController {
       await tx.invoice.update({
         where: { id: invoiceId },
         data: {
-          balance: newBalance < 0 ? 0 : newBalance,
+          balance: Prisma.Decimal.max(new Prisma.Decimal(0), newBalance),
           status
         }
       });
 
       return payment;
-    });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
   });
 
   voidInvoice = this.handleRequest(async (req: Request) => {
+    const ownershipFilter = await getOwnershipFilter(req, 'sales_data');
+    const existing = await findScopedOrThrow<any>(
+      prisma.invoice,
+      req.params.id,
+      ownershipFilter,
+      'Invoice',
+      { include: { payments: true } }
+    );
+    if ((existing.payments || []).some((p: any) => p.status === 'Success')) {
+      throw { status: 400, message: 'Cannot void an invoice that has active payments. Refund payments first.' };
+    }
     return await prisma.invoice.update({
       where: { id: req.params.id },
-      data: { status: 'void' }
+      data: { status: 'void', balance: new Prisma.Decimal(0) }
     });
   });
 
   duplicate = this.handleRequest(async (req: Request) => {
-    const original = await prisma.invoice.findUnique({
-      where: { id: req.params.id }
-    });
+    const ownershipFilter = await getOwnershipFilter(req, 'sales_data');
+    const original = await findScopedOrThrow<any>(prisma.invoice, req.params.id, ownershipFilter, 'Invoice');
 
-    if (!original) throw new Error('Invoice not found');
-
-    return await (prisma as any).$transaction(async (tx: any) => {
+    return await prisma.$transaction(async (tx) => {
       const number = await getAndIncrementNextNumber('invoice', tx);
 
       return await tx.invoice.create({
@@ -297,15 +361,10 @@ export class InvoicesController extends BaseController {
   });
 
   createFromOrder = this.handleRequest(async (req: Request) => {
-    const order = await prisma.order.findUnique({
-      where: { id: req.params.id }
-    });
+    const ownershipFilter = await getOwnershipFilter(req, 'sales_data');
+    const order = await findScopedOrThrow<any>(prisma.order, req.params.id, ownershipFilter, 'Order');
 
-    if (!order) {
-      throw new Error('Order not found');
-    }
-
-    return await (prisma as any).$transaction(async (tx: any) => {
+    return await prisma.$transaction(async (tx) => {
       const number = await getAndIncrementNextNumber('invoice', tx);
 
       return await tx.invoice.create({
@@ -314,7 +373,7 @@ export class InvoicesController extends BaseController {
           customerId: order.customerId,
           customerName: order.customerName,
           issueDate: new Date(),
-          dueDate: new Date(Date.now() + 15 * 24 * 60 * 60 * 1000), // 15 days later
+          dueDate: new Date(Date.now() + 15 * 24 * 60 * 60 * 1000),
           amount: order.subtotal,
           discount: order.discount,
           discountType: order.discountType,
@@ -322,7 +381,7 @@ export class InvoicesController extends BaseController {
           taxAmount: order.taxAmount,
           totalAmount: order.totalAmount,
           balance: order.totalAmount,
-          status: 'sent', // Automatically set to sent when created from order usually
+          status: 'sent',
           items: order.items || [],
           notes: order.notes,
           terms: order.terms,

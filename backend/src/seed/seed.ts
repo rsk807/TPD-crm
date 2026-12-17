@@ -31,7 +31,7 @@ async function main() {
     });
 
     const existing = await prisma.rolePermission.count({ where: { roleId: role.id } });
-    if (existing > 0) {
+    if (existing > 0 && name !== 'super admin') {
       console.log(`  role "${name}" already has ${existing} permissions — left untouched`);
       continue;
     }
@@ -43,11 +43,11 @@ async function main() {
         .map(permissionId => ({ roleId: role.id, permissionId })),
       skipDuplicates: true,
     });
-    console.log(`  role "${name}" seeded with ${preset.permissions.length} permissions`);
+    console.log(`  role "${name}" synced with ${preset.permissions.length} permissions`);
   }
 
-  // 3. Accounts (Robust Administrator Bootstrap)
-  const bootstrapRes = await bootstrapAdminUser({ resetPasswordIfMismatched: true });
+  // 3. Accounts (Robust Administrator Bootstrap; reset only outside production)
+  const bootstrapRes = await bootstrapAdminUser({ resetPasswordIfMismatched: process.env.NODE_ENV !== 'production' });
   console.log(`  Administrator (${bootstrapRes.email}): ${bootstrapRes.action} - ${bootstrapRes.details.join(', ')}`);
 
   console.log('Seeding completed.');

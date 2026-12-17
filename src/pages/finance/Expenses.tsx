@@ -48,6 +48,7 @@ import {
 } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
+import { downloadCsv } from "@/lib/spreadsheet";
 import { api } from "@/lib/api";
 
 type Expense = {
@@ -251,13 +252,7 @@ export default function ExpensesPage() {
         e.status, 
         e.merchant || "N/A"
       ]);
-      const csv = [headers, ...rows].map(r => r.join(",")).join("\n");
-      const blob = new Blob([csv], { type: "text/csv" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `expenses_export_${new Date().toISOString().split('T')[0]}.csv`;
-      a.click();
+      downloadCsv(`expenses_export_${new Date().toISOString().split('T')[0]}.csv`, headers, rows);
     } else {
       const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
       const url = URL.createObjectURL(blob);

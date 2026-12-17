@@ -38,7 +38,7 @@ async function main() {
     });
   }
 
-  // 3. Tax Rates
+  // 3. Tax Rates (idempotent check by name)
   const taxRates = [
     { name: 'VAT 20%', rate: 20 },
     { name: 'Sales Tax 5%', rate: 5 },
@@ -46,14 +46,22 @@ async function main() {
   ];
 
   for (const t of taxRates) {
-    await prisma.taxRate.create({ data: t });
+    const existingRate = await prisma.taxRate.findFirst({ where: { name: t.name } });
+    if (!existingRate) {
+      await prisma.taxRate.create({ data: t });
+    }
   }
 
-  // 4. Number Series
+  // 4. Number Series (aligned with number-series.ts keys)
   const series = [
-    { name: 'Invoices', prefix: 'INV', lastNumber: 100, padding: 5 },
-    { name: 'Purchase Orders', prefix: 'PO', lastNumber: 50, padding: 5 },
-    { name: 'Customers', prefix: 'CUST', lastNumber: 200, padding: 4 },
+    { name: 'invoice', prefix: 'INV-', lastNumber: 0, padding: 5 },
+    { name: 'quotation', prefix: 'QTN-', lastNumber: 0, padding: 5 },
+    { name: 'order', prefix: 'ORD-', lastNumber: 0, padding: 5 },
+    { name: 'rcp', prefix: 'RCP-', lastNumber: 0, padding: 5 },
+    { name: 'purchase_order', prefix: 'PO-', lastNumber: 0, padding: 5 },
+    { name: 'goods_receipt', prefix: 'GR-', lastNumber: 0, padding: 5 },
+    { name: 'bill', prefix: 'BILL-', lastNumber: 0, padding: 5 },
+    { name: 'ticket', prefix: 'TKT-2026-', lastNumber: 0, padding: 4 },
   ];
 
   for (const s of series) {
@@ -66,7 +74,7 @@ async function main() {
 
   // 5. Default Settings
   const defaultSettings = [
-    { key: 'app_name', value: 'Nexus ERP', group: 'general' },
+    { key: 'app_name', value: 'TPD_CRM', group: 'general' },
     { key: 'timezone', value: 'UTC', group: 'general' },
     { key: 'language', value: 'en', group: 'general' },
     { key: 'smtp_host', value: 'smtp.gmail.com', group: 'email' },

@@ -27,6 +27,7 @@ import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { cn } from "@/lib/utils";
 import { api } from "@/lib/api";
+import { downloadCsv } from "@/lib/spreadsheet";
 import { toast } from "sonner";
 import { format } from "date-fns";
 import { 
@@ -103,25 +104,16 @@ export default function AuditLogPage() {
       toast.error("Nothing to export");
       return;
     }
-    const escape = (v: any) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-    const rows = [
-      ['Date/Time', 'User', 'Action', 'Module', 'Details', 'IP Address'],
-      ...filteredLogs.map(log => [
-        format(new Date(log.createdAt), 'yyyy-MM-dd HH:mm:ss'),
-        resolveUserDisplay(log.userId, users, log.user?.email || 'System'),
-        log.action,
-        log.module,
-        log.details || '',
-        log.ipAddress || '',
-      ]),
-    ];
-    const blob = new Blob([rows.map(r => r.map(escape).join(',')).join('\n')], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `audit-log-${format(new Date(), 'yyyy-MM-dd-HHmm')}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+    const headers = ['Date/Time', 'User', 'Action', 'Module', 'Details', 'IP Address'];
+    const rows = filteredLogs.map(log => [
+      format(new Date(log.createdAt), 'yyyy-MM-dd HH:mm:ss'),
+      resolveUserDisplay(log.userId, users, log.user?.email || 'System'),
+      log.action,
+      log.module,
+      log.details || '',
+      log.ipAddress || '',
+    ]);
+    downloadCsv(`audit-log-${format(new Date(), 'yyyy-MM-dd-HHmm')}.csv`, headers, rows);
     toast.success(`Exported ${filteredLogs.length} entries`);
   };
 

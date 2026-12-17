@@ -1,29 +1,29 @@
-# TPD-CRM
+# TPD_CRM
 
-A full-stack CRM built with React 19, Express, Prisma, and PostgreSQL.
+A full-stack enterprise CRM built with React 19, Express, Prisma ORM, and PostgreSQL (Technophiles Den).
 
 ## Stack
 
 | Layer | Technology |
 |-------|-----------|
-| Frontend | React 19 + Vite + TailwindCSS v4 + React Router v7 |
-| Backend | Express.js + Prisma ORM |
-| Database | PostgreSQL |
+| Frontend | React 19 + Vite 6 + TailwindCSS v4 + React Router v7 |
+| Backend | Express.js + Prisma 6 ORM + TypeScript |
+| Database | PostgreSQL (Decimal monetary precision + transactional migrations) |
 | Runtime | **Bun** |
-| Auth | JWT (bcrypt + jsonwebtoken) |
-| Email | Resend (optional) |
+| Auth | JWT (`bcrypt` + `jsonwebtoken`) + DB-backed RBAC |
+| Email | Resend (optional transactional SMTP/API delivery) |
 
 ---
 
 ## Quick Start
 
-### 1. Start PostgreSQL (Docker)
+### 1. Start PostgreSQL
 
 ```bash
 docker compose up -d
 ```
 
-This starts `postgres:alpine` on `localhost:5432`.
+Or connect to an external PostgreSQL 16/18 instance via `DATABASE_URL` in `.env`.
 
 ### 2. Install dependencies
 
@@ -35,7 +35,8 @@ bun install
 
 ```bash
 bunx prisma migrate deploy
-bun seed
+bun run prisma:generate
+bun run seed
 ```
 
 ### 4. Start the app
@@ -48,51 +49,46 @@ Open **http://localhost:3001**
 
 ---
 
-## Default Admin
+## Initial Super Admin Bootstrap
 
-| Field | Value |
-|-------|-------|
-| Email | `admin@example.com` |
-| Password | `admin123` |
-
-> Change `ADMIN_EMAIL` and `ADMIN_PASSWORD` in `.env` before first run to use different credentials.
+Set explicit bootstrap credentials via `ADMIN_EMAIL` and a strong `ADMIN_PASSWORD` (minimum 12 characters; never use default passwords in staging or production) in `.env` prior to initial startup or `bun run seed`, then remove `ADMIN_PASSWORD` from production `.env` after provisioning.
 
 ---
 
 ## Environment Variables
 
-Copy `.env.example` and fill in:
+Copy `.env.example` to `.env` and fill in required values:
 
 | Variable | Required | Description |
 |----------|----------|-------------|
 | `DATABASE_URL` | ✅ | PostgreSQL connection string |
-| `JWT_SECRET` | ✅ | Min 32-char random secret |
-| `JWT_EXPIRES_IN` | ✅ | e.g. `1d`, `7d` |
-| `NODE_ENV` | ✅ | `development` or `production` |
+| `JWT_SECRET` | ✅ | Random secret (minimum 32 chars, 64 hex chars recommended) |
+| `JWT_EXPIRES_IN` | ✅ | e.g. `1d` |
+| `NODE_ENV` | ✅ | `development`, `test`, or `production` |
 | `PORT` | ✅ | Default `3001` |
-| `ADMIN_EMAIL` | ✅ | Bootstrap admin email |
-| `ADMIN_PASSWORD` | ✅ | Bootstrap admin password |
-| `RESEND_API_KEY` | ❌ | Email delivery (optional) |
-| `EMAIL_FROM` | ❌ | Sender address (optional) |
-| `GEMINI_API_KEY` | ❌ | AI insights (optional) |
+| `ALLOWED_ORIGINS` | ✅ (prod) | Comma-separated allowed origins (e.g. `https://crm.technophilesden.com`) |
+| `APP_URL` | ✅ (prod) | Public application URL for invitation/reset links |
+| `TRUST_PROXY` | ⬜ | Express `trust proxy` hop setting (e.g. `1` behind Nginx) |
+| `DB_CONNECTION_LIMIT` | ⬜ | Prisma PostgreSQL connection pool size (default `10`) |
+| `DB_POOL_TIMEOUT` | ⬜ | Pool timeout in seconds (default `15`) |
+| `ADMIN_EMAIL` | ⬜ | Bootstrap Super Admin email for initial provisioning |
+| `ADMIN_PASSWORD` | ⬜ | Strong bootstrap password (>= 12 chars); unset after provisioning |
+| `RESEND_API_KEY` | ⬜ | Resend API key for transactional email |
+| `EMAIL_FROM` | ⬜ | Sender address (e.g. `TPD_CRM <noreply@technophilesden.com>`) |
 
 ---
 
 ## Scripts
 
 ```bash
-bun dev              # Start dev server (Express + Vite HMR)
-bun build            # Build frontend for production
-bun seed             # Seed roles, permissions, and admin user
-bun seed:purchase    # Seed sample purchase data
-bun seed:todos       # Seed sample todos
-bun seed:users       # Seed sample users
-
-bunx prisma studio   # Open Prisma Studio (DB browser)
-bunx prisma migrate dev  # Create a new migration
-
-docker compose up -d     # Start Postgres
-docker compose down      # Stop Postgres
+bun dev                   # Start dev server (Express + Vite HMR)
+bun run build             # Build frontend production bundle
+bun run typecheck         # Run TypeScript check (tsc --noEmit)
+bun run lint              # Run ESLint across repository
+bun test                  # Run automated unit & PostgreSQL integration suite
+bun run check:permissions # Validate RBAC permission catalog against routes & guards
+bun run prisma:deploy     # Apply versioned Prisma migrations (migrate deploy)
+bun run prisma:generate   # Generate Prisma client
 ```
 
 ---

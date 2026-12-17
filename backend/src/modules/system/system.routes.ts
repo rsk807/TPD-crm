@@ -36,10 +36,23 @@ router.post('/email-templates', canManage, settingsController.createEmailTemplat
 router.put('/email-templates/:id', canManage, settingsController.updateEmailTemplate);
 router.delete('/email-templates/:id', canManage, settingsController.deleteEmailTemplate);
 
-// Number Series — reading the next number is part of creating documents,
-// so any authenticated user with a create right may pull one.
+// Number Series — pulling a number requires a relevant document creation or settings right.
 router.get('/number-series', canView, settingsController.getNumberSeries);
-router.get('/number-series/next/:key', settingsController.getNextNumber);
+router.get(
+  '/number-series/next/:key',
+  checkAnyPermission([
+    'invoice.create',
+    'quotation.create',
+    'order.create',
+    'payment.create',
+    'purchase_order.create',
+    'bill.create',
+    'ticket.create',
+    'lead.create',
+    'settings.manage',
+  ]),
+  settingsController.getNextNumber
+);
 router.put('/number-series/:id', canManage, settingsController.updateNumberSeries);
 
 // Modules

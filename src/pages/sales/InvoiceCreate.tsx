@@ -184,12 +184,10 @@ export function InvoiceCreatePage() {
     const subtotal = items.reduce((sum, item) => sum + item.total, 0);
     const taxAmount = subtotal * 0.15; // Example 15% flat tax
     
-    let discount = 0;
-    if (formData.discountType === "Percentage") {
-      discount = subtotal * (formData.discountValue / 100);
-    } else {
-      discount = formData.discountValue;
-    }
+    const discount =
+      formData.discountType === "Percentage"
+        ? subtotal * (formData.discountValue / 100)
+        : formData.discountValue;
 
     const totalAmount = subtotal + taxAmount - discount;
     return { subtotal, taxAmount, discount, totalAmount };

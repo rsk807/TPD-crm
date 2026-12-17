@@ -1,16 +1,17 @@
 import { Request } from 'express';
 import { BaseController } from '../../controllers/base.controller.js';
 import prisma from '../../prisma/index.js';
-import { isSuperRole } from '../../permissions/index.js';
+import { isSuperRole, isAdminRole } from '../../permissions/index.js';
 
 export class DataExplorerController extends BaseController {
   private ensureAdmin(req: Request) {
     const user = (req as any).user;
     if (!user) throw { status: 401, message: 'Unauthorized' };
     const isSuper = isSuperRole(user.roles || []);
-    const isAdmin = isSuper || (user.roles || []).some((r: string) => r.toLowerCase().includes('admin'));
+    const hasAudit = (user.permissions || []).includes('audit.view');
+    const isAdmin = isSuper || (hasAudit && isAdminRole(user.roles || []));
     if (!isAdmin) {
-      throw { status: 403, message: 'Access restricted to Administrators' };
+      throw { status: 403, message: 'Access restricted to Administrators with audit permissions' };
     }
     return user;
   }

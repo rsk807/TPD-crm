@@ -4,7 +4,7 @@ import prisma from '../../prisma/index.js';
 import { BaseController } from '../../controllers/base.controller.js';
 import { auditLog } from '../../utils/audit.js';
 import { emailService } from '../../services/email.service.js';
-import { isSuperRole } from '../../permissions/index.js';
+import { isSuperRole, isAdminRole, SUPER_ROLES } from '../../permissions/index.js';
 
 import { NotificationService } from '../../services/notification.service.js';
 
@@ -66,7 +66,7 @@ export class PasswordResetController extends BaseController {
   listRequests = this.handleRequest(async (req: Request) => {
     const activeUser = (req as any).user;
     const isSuper = isSuperRole(activeUser.roles || []);
-    const isAdmin = isSuper || (activeUser.roles || []).some((r: string) => r.toLowerCase().includes('admin'));
+    const isAdmin = isSuper || isAdminRole(activeUser.roles || []);
 
     if (!isAdmin) {
       throw { status: 403, message: 'Administrative access required' };
@@ -85,19 +85,27 @@ export class PasswordResetController extends BaseController {
   approveReset = this.handleRequest(async (req: Request) => {
     const activeUser = (req as any).user;
     const isSuper = isSuperRole(activeUser.roles || []);
-    const isAdmin = isSuper || (activeUser.roles || []).some((r: string) => r.toLowerCase().includes('admin'));
+    const isAdmin = isSuper || isAdminRole(activeUser.roles || []);
 
     if (!isAdmin) {
       throw { status: 403, message: 'Only Admins can approve password reset requests' };
     }
 
     const resetReq = await prisma.passwordResetRequest.findUnique({
-      where: { id: req.params.id }
+      where: { id: req.params.id },
+      include: {
+        user: { include: { roles: { select: { name: true } } } },
+      },
     });
 
     if (!resetReq) throw { status: 404, message: 'Password reset request not found' };
     if (resetReq.status !== 'Pending') {
       throw { status: 400, message: `Request has already been ${resetReq.status.toLowerCase()}` };
+    }
+
+    const targetIsSuperAdmin = (resetReq.user?.roles || []).some(r => SUPER_ROLES.includes(r.name.toLowerCase()));
+    if (targetIsSuperAdmin && !isSuper) {
+      throw { status: 403, message: 'Only a Super Admin can approve a Super Admin password reset request.' };
     }
 
     if (!isSuper && activeUser.id === resetReq.userId) {
@@ -111,37 +119,38 @@ export class PasswordResetController extends BaseController {
 
     const hashedPassword = await bcrypt.hash(newPassword, 10);
 
-    // Update user password
-    await prisma.user.update({
-      where: { id: resetReq.userId },
-      data: { password: hashedPassword }
-    });
+    const updatedRequest = await prisma.$transaction(async (tx) => {
+      await tx.user.update({
+        where: { id: resetReq.userId },
+        data: { password: hashedPassword }
+      });
 
-    // Update request status
-    const updatedRequest = await prisma.passwordResetRequest.update({
-      where: { id: resetReq.id },
-      data: {
-        status: 'Approved',
-        approverId: activeUser.id,
-        approvedAt: new Date()
-      }
-    });
+      const updated = await tx.passwordResetRequest.update({
+        where: { id: resetReq.id },
+        data: {
+          status: 'Approved',
+          approverId: activeUser.id,
+          approvedAt: new Date()
+        }
+      });
 
-    // Completely delete/resolve all admin notifications for this request
-    await prisma.notification.deleteMany({
-      where: {
-        OR: [
-          { requestId: resetReq.id },
-          { AND: [{ type: 'password_reset' }, { message: { contains: resetReq.userEmail } }] }
-        ]
-      }
+      await tx.notification.deleteMany({
+        where: {
+          OR: [
+            { requestId: resetReq.id },
+            { AND: [{ type: 'password_reset' }, { message: { contains: resetReq.userEmail } }] }
+          ]
+        }
+      });
+
+      return updated;
     });
 
     // Notify user
     await NotificationService.createNotification({
       userId: resetReq.userId,
       title: 'Password Reset Approved',
-      message: 'Your password reset request has been approved. Please use the temporary password provided by your administrator.',
+      message: 'Your password reset request has been approved. Please change your temporary password immediately after signing in.',
       type: 'password_reset_approved',
       requestId: resetReq.id
     });
@@ -156,14 +165,17 @@ export class PasswordResetController extends BaseController {
   rejectReset = this.handleRequest(async (req: Request) => {
     const activeUser = (req as any).user;
     const isSuper = isSuperRole(activeUser.roles || []);
-    const isAdmin = isSuper || (activeUser.roles || []).some((r: string) => r.toLowerCase().includes('admin'));
+    const isAdmin = isSuper || isAdminRole(activeUser.roles || []);
 
     if (!isAdmin) {
       throw { status: 403, message: 'Only Admins can reject password reset requests' };
     }
 
     const resetReq = await prisma.passwordResetRequest.findUnique({
-      where: { id: req.params.id }
+      where: { id: req.params.id },
+      include: {
+        user: { include: { roles: { select: { name: true } } } },
+      },
     });
 
     if (!resetReq) throw { status: 404, message: 'Password reset request not found' };
@@ -171,27 +183,35 @@ export class PasswordResetController extends BaseController {
       throw { status: 400, message: `Request has already been ${resetReq.status.toLowerCase()}` };
     }
 
+    const targetIsSuperAdmin = (resetReq.user?.roles || []).some(r => SUPER_ROLES.includes(r.name.toLowerCase()));
+    if (targetIsSuperAdmin && !isSuper) {
+      throw { status: 403, message: 'Only a Super Admin can reject a Super Admin password reset request.' };
+    }
+
     if (!isSuper && activeUser.id === resetReq.userId) {
       throw { status: 403, message: 'Users cannot reject their own password reset requests' };
     }
 
-    const updatedRequest = await prisma.passwordResetRequest.update({
-      where: { id: resetReq.id },
-      data: {
-        status: 'Rejected',
-        approverId: activeUser.id,
-        approvedAt: new Date()
-      }
-    });
+    const updatedRequest = await prisma.$transaction(async (tx) => {
+      const updated = await tx.passwordResetRequest.update({
+        where: { id: resetReq.id },
+        data: {
+          status: 'Rejected',
+          approverId: activeUser.id,
+          approvedAt: new Date()
+        }
+      });
 
-    // Completely delete/resolve all admin notifications for this request
-    await prisma.notification.deleteMany({
-      where: {
-        OR: [
-          { requestId: resetReq.id },
-          { AND: [{ type: 'password_reset' }, { message: { contains: resetReq.userEmail } }] }
-        ]
-      }
+      await tx.notification.deleteMany({
+        where: {
+          OR: [
+            { requestId: resetReq.id },
+            { AND: [{ type: 'password_reset' }, { message: { contains: resetReq.userEmail } }] }
+          ]
+        }
+      });
+
+      return updated;
     });
 
     // Notify user
@@ -209,13 +229,13 @@ export class PasswordResetController extends BaseController {
     return { message: 'Password reset request rejected', data: updatedRequest };
   });
 
-  // Step 5: Get Notifications for user/admin
+  // Step 5: Get Notifications for user/admin (read-only query; scheduled alerts run in background worker)
   getNotifications = this.handleRequest(async (req: Request) => {
     const activeUser = (req as any).user;
     if (!activeUser) throw { status: 401, message: 'Unauthorized' };
 
     const isSuper = isSuperRole(activeUser.roles || []);
-    const isAdmin = isSuper || (activeUser.roles || []).some((r: string) => r.toLowerCase().includes('admin'));
+    const isAdmin = isSuper || isAdminRole(activeUser.roles || []);
 
     const where: any = {
       deletedAt: null,
@@ -232,56 +252,6 @@ export class PasswordResetController extends BaseController {
     if (isAdmin) {
       where.OR.push({ targetRole: 'admin', userId: null });
       where.OR.push({ targetRole: 'super admin', userId: null });
-    }
-
-    const now = new Date();
-    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
-    const endOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
-
-    try {
-      // 1. Due Today FollowUps
-      const dueTodayFollowUps = await prisma.followUp.findMany({
-        where: {
-          assignedTo: activeUser.id,
-          status: { in: ['PENDING', 'IN_PROGRESS', 'DUE_TODAY'] },
-          scheduledAt: { gte: startOfToday, lte: endOfToday }
-        },
-        include: { lead: { select: { contactPerson: true, companyName: true, title: true } } }
-      });
-
-      for (const f of dueTodayFollowUps) {
-        const leadName = f.lead ? (f.lead.contactPerson || f.lead.companyName || f.lead.title) : 'Lead';
-        await NotificationService.createNotification({
-          userId: activeUser.id,
-          title: 'Follow-Up Due Today',
-          message: `"${f.title}" - Lead: ${leadName}`,
-          type: 'followup_due_today',
-          requestId: f.id
-        });
-      }
-
-      // 2. Overdue FollowUps
-      const overdueFollowUps = await prisma.followUp.findMany({
-        where: {
-          assignedTo: activeUser.id,
-          status: { in: ['PENDING', 'IN_PROGRESS', 'OVERDUE'] },
-          scheduledAt: { lt: startOfToday }
-        },
-        include: { lead: { select: { contactPerson: true, companyName: true, title: true } } }
-      });
-
-      for (const f of overdueFollowUps) {
-        const leadName = f.lead ? (f.lead.contactPerson || f.lead.companyName || f.lead.title) : 'Lead';
-        await NotificationService.createNotification({
-          userId: activeUser.id,
-          title: 'Follow-Up Overdue',
-          message: `"${f.title}" - Lead: ${leadName}`,
-          type: 'followup_overdue',
-          requestId: f.id
-        });
-      }
-    } catch (alertErr) {
-      console.warn("Notification background check warning:", alertErr);
     }
 
     const limit = Math.min(Number(req.query.limit) || 50, 100);
@@ -312,7 +282,7 @@ export class PasswordResetController extends BaseController {
     if (!activeUser) throw { status: 401, message: 'Unauthorized' };
 
     const isSuper = isSuperRole(activeUser.roles || []);
-    const isAdmin = isSuper || (activeUser.roles || []).some((r: string) => r.toLowerCase().includes('admin'));
+    const isAdmin = isSuper || isAdminRole(activeUser.roles || []);
 
     const where: any = {
       isRead: false,
@@ -343,7 +313,7 @@ export class PasswordResetController extends BaseController {
     if (!activeUser?.id) throw { status: 401, message: 'Unauthorized' };
 
     const isSuper = isSuperRole(activeUser.roles || []);
-    const isAdmin = isSuper || (activeUser.roles || []).some((r: string) => r.toLowerCase().includes('admin'));
+    const isAdmin = isSuper || isAdminRole(activeUser.roles || []);
 
     const action = req.body.action;
     const data = action === 'read' ? { isRead: true }
@@ -378,7 +348,7 @@ export class PasswordResetController extends BaseController {
     if (!activeUser) throw { status: 401, message: 'Unauthorized' };
 
     const isSuper = isSuperRole(activeUser.roles || []);
-    const isAdmin = isSuper || (activeUser.roles || []).some((r: string) => r.toLowerCase().includes('admin'));
+    const isAdmin = isSuper || isAdminRole(activeUser.roles || []);
 
     const where: any = {
       isRead: false,

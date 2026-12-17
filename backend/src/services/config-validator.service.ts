@@ -58,18 +58,24 @@ export function validateStartupConfig(env: Record<string, string | undefined> = 
     if (jwtSecret.length < 32) {
       if (isProd) {
         errors.push(
-          `CRITICAL: JWT_SECRET length is only ${jwtSecret.length} characters. Production requires at least 32 characters.`
+          `CRITICAL: JWT_SECRET length is only ${jwtSecret.length} characters. Production requires at least 32 characters (64+ recommended).`
         );
       } else {
         warnings.push(`JWT_SECRET is short (${jwtSecret.length} chars). Consider using at least 32 characters.`);
       }
     }
 
-    if (REJECTED_SECRETS.has(jwtSecret.toLowerCase())) {
+    const lowerSecret = jwtSecret.toLowerCase();
+    if (
+      REJECTED_SECRETS.has(lowerSecret) ||
+      lowerSecret.includes('replace_with_') ||
+      lowerSecret.includes('generate-a-unique-random-secret') ||
+      lowerSecret.includes('dev_fallback_secret')
+    ) {
       if (isProd) {
-        errors.push(`CRITICAL: JWT_SECRET uses a known insecure/trivial default ("${jwtSecret}").`);
+        errors.push('CRITICAL: JWT_SECRET uses a known insecure default or placeholder value.');
       } else {
-        warnings.push(`JWT_SECRET uses a common default word. Generate a stronger random secret for staging/production.`);
+        warnings.push('JWT_SECRET uses a default or placeholder value. Generate a random secret before staging/production.');
       }
     }
   }
@@ -82,13 +88,40 @@ export function validateStartupConfig(env: Record<string, string | undefined> = 
     }
   }
 
-  // 4. Production Admin Safety Check
+  // 4. Production CORS / Origin & Admin Safety Check
   if (isProd) {
+    const originsRaw = (env.ALLOWED_ORIGINS || env.APP_URL || '').trim();
+    const originParts = originsRaw.split(',').map((s) => s.trim()).filter(Boolean);
+    if (
+      !originsRaw ||
+      originsRaw === '*' ||
+      originParts.includes('*') ||
+      originsRaw.includes('REPLACE_WITH_')
+    ) {
+      errors.push('CRITICAL: ALLOWED_ORIGINS (or valid APP_URL) must be explicitly configured in production without wildcards.');
+    }
+
+    if ((env.ALLOW_RUNTIME_DB_PUSH || '').trim().toLowerCase() === 'true') {
+      errors.push('CRITICAL: ALLOW_RUNTIME_DB_PUSH must not be enabled in production.');
+    }
+
+    if ((env.EXPOSE_DETAILED_HEALTH || '').trim().toLowerCase() === 'true') {
+      errors.push('CRITICAL: EXPOSE_DETAILED_HEALTH must not be enabled in production.');
+    }
+
     const adminPassword = env.ADMIN_PASSWORD?.trim();
-    if (adminPassword && (adminPassword === 'admin123' || adminPassword === 'password' || adminPassword.length < 8)) {
-      warnings.push(
-        'SECURITY WARNING: ADMIN_PASSWORD in production uses a default or weak password ("admin123"). Please set a strong, unique ADMIN_PASSWORD.'
-      );
+    if (adminPassword) {
+      const lowerAdminPw = adminPassword.toLowerCase();
+      if (
+        lowerAdminPw === 'admin123' ||
+        lowerAdminPw === 'password' ||
+        lowerAdminPw.includes('replace_with_') ||
+        adminPassword.length < 12
+      ) {
+        errors.push(
+          'CRITICAL: ADMIN_PASSWORD in production uses a default, placeholder, or weak password (< 12 chars). Remove ADMIN_PASSWORD after seeding or set a strong unique password.'
+        );
+      }
     }
   }
 

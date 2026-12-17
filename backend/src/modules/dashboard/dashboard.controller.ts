@@ -3,6 +3,7 @@ import { BaseController } from '../../controllers/base.controller.js';
 import prisma from '../../prisma/index.js';
 import { getUserPermissions, getOwnershipFilter } from '../../utils/auth-helper.js';
 import { isSuperRole } from '../../permissions/index.js';
+import { decimalToNumber, toDecimal } from '../../utils/calculations.js';
 
 export class DashboardController extends BaseController {
   getStats = this.handleRequest(async (req: Request) => {
@@ -229,14 +230,16 @@ export class DashboardController extends BaseController {
       }) : Promise.resolve({ _sum: { totalAmount: null } })
     ]);
 
-    // Format leads by stage
-    const stages = ['New', 'Contacted', 'Qualified', 'Proposal Sent', 'Negotiation', 'Won', 'Lost'];
+    // Format leads by stage (normalize legacy 'Proposal Sent' -> 'Proposal')
+    const stages = ['New', 'Contacted', 'Qualified', 'Proposal', 'Negotiation', 'Won', 'Lost'];
     const formattedLeadsByStage = stages.map(stage => {
-      const match = leadsByStage.find((l: any) => l.pipelineStage === stage);
+      const count = leadsByStage
+        .filter((l: any) => l.pipelineStage === stage || (stage === 'Proposal' && l.pipelineStage === 'Proposal Sent'))
+        .reduce((acc: number, l: any) => acc + (l._count || 0), 0);
       return {
         stage,
-        count: match ? match._count : 0,
-        percentage: match ? Math.round((match._count / (totalLeads || 1)) * 100) : 0
+        count,
+        percentage: count ? Math.round((count / (totalLeads || 1)) * 100) : 0
       };
     });
 
@@ -263,7 +266,7 @@ export class DashboardController extends BaseController {
         const d = new Date(inv.issueDate);
         const key = `${monthNames[d.getMonth()]} ${d.getFullYear().toString().slice(-2)}`;
         if (monthlyRevenueMap.has(key)) {
-          monthlyRevenueMap.set(key, monthlyRevenueMap.get(key)! + (inv.totalAmount || 0));
+          monthlyRevenueMap.set(key, monthlyRevenueMap.get(key)! + decimalToNumber(inv.totalAmount));
         }
       });
     }
@@ -273,33 +276,40 @@ export class DashboardController extends BaseController {
       revenue,
     }));
 
-    const recentActivity = await prisma.auditLog.findMany({
-      take: 6,
-      orderBy: { createdAt: 'desc' },
-      include: {
-        user: { select: { firstName: true, lastName: true } }
-      }
-    });
+    const canViewAudit = isSuperRole(user.roles || []) || permissions.includes('audit.view');
+    const recentActivity = canViewAudit
+      ? await prisma.auditLog.findMany({
+          take: 6,
+          orderBy: { createdAt: 'desc' },
+          include: {
+            user: { select: { firstName: true, lastName: true } }
+          }
+        })
+      : [];
+
+    const pipelineValNum = decimalToNumber(pipelineValue._sum?.value);
+    const expensesMTDNum = decimalToNumber(totalExpenses._sum?.amount);
+    const apOutstandingNum = decimalToNumber(totalAPOutstanding._sum?.balance);
 
     return {
       stats: {
-        revenueMTD: totalRevenuePaid._sum?.totalAmount || 0,
-        revenueYTD: totalRevenueYear._sum?.totalAmount || 0,
+        revenueMTD: decimalToNumber(totalRevenuePaid._sum?.totalAmount),
+        revenueYTD: decimalToNumber(totalRevenueYear._sum?.totalAmount),
         openInvoices: openInvoicesCount,
         overdueInvoices: overdueInvoicesCount,
         pipelineLeads: totalLeads,
-        pipelineValue: pipelineValue._sum?.value || 0,
+        pipelineValue: pipelineValNum,
         newLeadsToday,
         openTickets,
         overdueTickets,
         lowStockCount,
-        pendingRevenue: totalRevenuePending._sum?.totalAmount || 0,
-        expensesMTD: totalExpenses._sum?.amount || 0,
-        apOutstanding: totalAPOutstanding._sum?.balance || 0,
-        spendMTD: (totalExpenses._sum?.amount || 0) + (totalAPOutstanding._sum?.balance || 0),
+        pendingRevenue: decimalToNumber(totalRevenuePending._sum?.totalAmount),
+        expensesMTD: expensesMTDNum,
+        apOutstanding: apOutstandingNum,
+        spendMTD: decimalToNumber(toDecimal(expensesMTDNum).plus(apOutstandingNum)),
         pendingTasks,
         completedTasks,
-        forecast: (pipelineValue._sum?.value || 0) * 0.2
+        forecast: decimalToNumber(toDecimal(pipelineValNum).mul(0.2))
       },
       revenueChart: realRevenueData,
       leadsByStage: formattedLeadsByStage,
@@ -312,8 +322,9 @@ export class DashboardController extends BaseController {
       recentActivity: recentActivity.map(a => ({
         id: a.id,
         action: a.action,
-        entity: a.entity,
-        user: a.user ? `${a.user.firstName} ${a.user.lastName}` : (a.userName || 'System User'),
+        entity: a.module,
+        details: a.details,
+        user: a.user ? `${a.user.firstName} ${a.user.lastName}`.trim() : 'System User',
         createdAt: a.createdAt
       }))
     };

@@ -90,7 +90,7 @@ export default function SystemInfoPage() {
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           <InfoCard title="Application Version" value={info?.version ? `v${info.version}-stable` : "v1.0.0-stable"} icon={Info} color="blue" subtitle="Production release" />
           <InfoCard title="Database Status" value={info?.health?.database === 'healthy' ? "Healthy (PostgreSQL)" : "Checking..."} icon={Database} color="emerald" subtitle="Connected via Prisma" />
-          <InfoCard title="Server Uptime" value={info?.uptime ? formatUptime(info.uptime) : "Active"} icon={Cloud} color="indigo" subtitle={`Platform: ${info?.platform || process.platform || 'Server'}`} />
+          <InfoCard title="Server Uptime" value={info?.uptime ? formatUptime(info.uptime) : "Active"} icon={Cloud} color="indigo" subtitle={`Platform: ${info?.platform || 'Server'}`} />
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -108,8 +108,8 @@ export default function SystemInfoPage() {
             </CardHeader>
             <CardContent className="p-6 space-y-4">
                 <EnvItem label="Node / Runtime Version" value={info?.nodeVersion || "Node.js / Bun"} />
-                <EnvItem label="Platform" value={info?.platform || "Windows / Linux"} />
-                <EnvItem label="Database Engine" value="PostgreSQL 18 (Alpine Docker)" />
+                <EnvItem label="Platform" value={info?.platform || "Server"} />
+                <EnvItem label="Database Engine" value={info?.health?.database === 'healthy' ? "PostgreSQL (Connected)" : "PostgreSQL"} />
                 <EnvItem label="Memory (RSS)" value={info?.memoryUsage?.rss ? formatMemory(info.memoryUsage.rss) : "Active"} />
                 <EnvItem label="Memory (Heap Used)" value={info?.memoryUsage?.heapUsed ? formatMemory(info.memoryUsage.heapUsed) : "Active"} />
                 <EnvItem label="JWT Auth Engine" value={info?.health?.auth?.status === 'healthy' ? "Active (HS256)" : "Active"} />
@@ -120,37 +120,35 @@ export default function SystemInfoPage() {
           <Card className="border-none shadow-soft overflow-hidden">
             <CardHeader className="bg-slate-50/50 border-b border-slate-100 pb-4">
                 <div className="flex items-center gap-3">
-                    <div className="h-10 w-10 rounded-xl bg-orange-100 text-orange-600 flex items-center justify-center">
+                    <div className="h-10 w-10 rounded-xl bg-blue-100 text-blue-600 flex items-center justify-center">
                         <ShieldCheck className="h-5 w-5" />
                     </div>
                     <div>
-                        <CardTitle className="text-lg font-bold text-slate-800">License Information</CardTitle>
-                        <CardDescription>Verify your enterprise subscription.</CardDescription>
+                        <CardTitle className="text-lg font-bold text-slate-800">Platform Metadata</CardTitle>
+                        <CardDescription>Application identity and service status.</CardDescription>
                     </div>
                 </div>
             </CardHeader>
             <CardContent className="p-6">
-                <div className="bg-orange-50 border border-orange-100 rounded-2xl p-6 relative overflow-hidden group">
-                    <div className="absolute top-0 right-0 p-4 opacity-10 group-hover:scale-125 transition-transform duration-500">
-                        <ShieldCheck className="h-20 w-20 text-orange-600" />
-                    </div>
-                    <div className="relative z-10">
-                        <Badge className="bg-orange-600 text-white border-none rounded-lg px-2 py-0 text-[10px] font-bold uppercase mb-3">Enterprise Plan</Badge>
-                        <h4 className="text-xl font-black text-slate-800 tracking-tight">Active for: TPD Global corp</h4>
-                        <div className="flex items-center gap-4 mt-4">
+                <div className="bg-slate-50 border border-slate-200 rounded-2xl p-6 relative overflow-hidden">
+                    <div className="relative z-10 space-y-3">
+                        <Badge className="bg-blue-600 text-white border-none rounded-lg px-2 py-0.5 text-[10px] font-bold uppercase">TPD_CRM Production</Badge>
+                        <h4 className="text-xl font-bold text-slate-800 tracking-tight">Technophiles Den (TPD)</h4>
+                        <div className="flex flex-wrap items-center gap-4 pt-1">
                            <div className="flex items-center gap-2">
                               <CheckCircle2 className="h-4 w-4 text-emerald-500" />
-                              <span className="text-xs font-bold text-slate-600">All Modules Unlocked</span>
+                              <span className="text-xs font-semibold text-slate-600">
+                                API: {info?.health?.api === 'healthy' ? 'Healthy' : 'Checking'}
+                              </span>
                            </div>
                            <div className="flex items-center gap-2">
-                              <Clock className="h-4 w-4 text-orange-400" />
-                              <span className="text-xs font-bold text-slate-600">Renews May 2027</span>
+                              <Clock className="h-4 w-4 text-blue-500" />
+                              <span className="text-xs font-semibold text-slate-600">
+                                Email: {info?.health?.email?.connected ? 'Connected' : 'Not Configured'}
+                              </span>
                            </div>
                         </div>
                     </div>
-                </div>
-                <div className="mt-6 flex justify-end">
-                    <Button variant="ghost" className="text-blue-600 font-bold hover:bg-blue-50 rounded-xl">Manage Subscription</Button>
                 </div>
             </CardContent>
           </Card>

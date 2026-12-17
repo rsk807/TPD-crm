@@ -1,11 +1,16 @@
 import { Request } from 'express';
+import { Prisma } from '@prisma/client';
 import { BaseController } from '../../controllers/base.controller.js';
 import prisma from '../../prisma/index.js';
+import { assertPositiveDecimal, toDecimal, decimalToNumber } from '../../utils/calculations.js';
+import { recordLedgerEntryTx } from '../../utils/ledger.js';
 
 export class LedgerController extends BaseController {
   getAll = this.handleRequest(async (req: Request) => {
     const { type, startDate, endDate, page = 1, limit = 20 } = req.query;
-    const skip = (Number(page) - 1) * Number(limit);
+    const pageNum = Math.max(1, Number(page) || 1);
+    const limitNum = Math.min(100, Math.max(1, Number(limit) || 20));
+    const skip = (pageNum - 1) * limitNum;
 
     const where: any = {};
     if (type) where.type = type;
@@ -18,9 +23,9 @@ export class LedgerController extends BaseController {
     const [items, total, aggregate] = await Promise.all([
       prisma.ledgerEntry.findMany({
         where,
-        orderBy: { date: 'desc' },
+        orderBy: [{ date: 'desc' }, { createdAt: 'desc' }],
         skip,
-        take: Number(limit)
+        take: limitNum
       }),
       prisma.ledgerEntry.count({ where }),
       prisma.ledgerEntry.aggregate({
@@ -32,54 +37,49 @@ export class LedgerController extends BaseController {
       })
     ]);
 
-    const totalCredit = aggregate._sum.credit || 0;
-    const totalDebit = aggregate._sum.debit || 0;
+    const creditDec = toDecimal(aggregate._sum.credit ?? 0, 0);
+    const debitDec = toDecimal(aggregate._sum.debit ?? 0, 0);
 
     return {
       items,
       summary: {
-        totalCredit,
-        totalDebit,
-        netCashFlow: totalCredit - totalDebit
+        totalCredit: decimalToNumber(creditDec),
+        totalDebit: decimalToNumber(debitDec),
+        netCashFlow: decimalToNumber(creditDec.minus(debitDec))
       },
       pagination: {
         total,
-        page: Number(page),
-        limit: Number(limit),
-        pages: Math.ceil(total / Number(limit))
+        page: pageNum,
+        limit: limitNum,
+        pages: Math.ceil(total / limitNum)
       }
     };
   });
 
   createEntry = this.handleRequest(async (req: Request) => {
     const { date, description, type, amount, reference } = req.body;
-    
-    // Calculate new balance
-    const lastEntry = await prisma.ledgerEntry.findFirst({ orderBy: { date: 'desc' }, take: 1 });
-    const currentBalance = lastEntry?.balance || 0;
-    
-    let newBalance = currentBalance;
-    let debit = 0;
-    let credit = 0;
-
-    if (type === 'income') {
-      credit = parseFloat(amount);
-      newBalance += credit;
-    } else {
-      debit = parseFloat(amount);
-      newBalance -= debit;
+    if (!description || typeof description !== 'string' || !description.trim()) {
+      throw { status: 400, message: 'Ledger entry description is required' };
+    }
+    if (type !== 'income' && type !== 'expense') {
+      throw { status: 400, message: 'Ledger type must be "income" or "expense"' };
     }
 
-    return await prisma.ledgerEntry.create({
-      data: {
-        date: (date && date !== "") ? new Date(date) : new Date(),
-        description,
+    const validAmount = assertPositiveDecimal(amount, 'Ledger amount');
+    const entryDate = (date && date !== '') ? new Date(date) : new Date();
+    if (Number.isNaN(entryDate.getTime())) {
+      throw { status: 400, message: 'Invalid ledger entry date' };
+    }
+
+    return await prisma.$transaction(
+      async (tx) => recordLedgerEntryTx(tx, {
+        date: entryDate,
+        description: description.trim(),
         type,
-        debit,
-        credit,
-        balance: newBalance,
-        reference
-      }
-    });
+        amount: validAmount,
+        reference: reference ? String(reference).trim() : null,
+      }),
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }
+    );
   });
 }

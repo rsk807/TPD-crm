@@ -22,12 +22,11 @@ export interface BootstrapOptions {
  *   Explicit password reset in production requires ADMIN_FORCE_PASSWORD_RESET=true or explicit CLI flag.
  */
 export async function bootstrapAdminUser(options: BootstrapOptions = {}): Promise<BootstrapResult> {
-  const adminEmail = (process.env.ADMIN_EMAIL || 'admin@example.com').trim().toLowerCase();
-  const adminPassword = process.env.ADMIN_PASSWORD || 'admin123';
+  const isProd = process.env.NODE_ENV === 'production';
+  const configuredEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase();
+  const configuredPassword = process.env.ADMIN_PASSWORD?.trim();
   const adminFirstName = process.env.ADMIN_FIRST_NAME || 'System';
   const adminLastName = process.env.ADMIN_LAST_NAME || 'Administrator';
-  const isProd = process.env.NODE_ENV === 'production';
-
   const details: string[] = [];
 
   try {
@@ -70,6 +69,44 @@ export async function bootstrapAdminUser(options: BootstrapOptions = {}): Promis
         });
         details.push(`Assigned ${dbPerms.length} permissions to Super Admin role`);
       }
+    }
+
+    // In production, if no explicit ADMIN_EMAIL/ADMIN_PASSWORD are configured,
+    // allow startup ONLY when an active Super Admin user already exists.
+    if (isProd && (!configuredEmail || !configuredPassword)) {
+      const existingSuperAdmin = await prisma.user.findFirst({
+        where: {
+          deletedAt: null,
+          isActive: true,
+          loginAccess: true,
+          roles: {
+            some: {
+              name: { in: ['Super Admin', 'super admin'] },
+            },
+          },
+        },
+        select: { id: true, email: true },
+      });
+
+      if (existingSuperAdmin) {
+        await logStartupVerification();
+        return {
+          success: true,
+          email: existingSuperAdmin.email,
+          action: 'VERIFIED',
+          details: ['Verified existing active Super Admin account in production'],
+        };
+      }
+
+      throw new Error(
+        'FATAL: No active Super Admin account exists in production database, and ADMIN_EMAIL / ADMIN_PASSWORD are not configured.'
+      );
+    }
+
+    const adminEmail = configuredEmail || 'admin@example.com';
+    const adminPassword = configuredPassword || (isProd ? '' : 'admin123');
+    if (isProd && (!adminPassword || adminPassword.length < 12 || adminPassword === 'admin123' || adminPassword === 'password')) {
+      throw new Error('FATAL: ADMIN_PASSWORD in production must be explicitly set and at least 12 characters long.');
     }
 
     // 3. Find Admin User by Email
@@ -259,101 +296,18 @@ export async function bootstrapAdminUser(options: BootstrapOptions = {}): Promis
 
     console.log(`[Bootstrap] Admin account verified (${adminEmail})`);
 
-    // Ensure Recovery Superadmin is also initialized & verified (Step 6)
-    await bootstrapRecoveryUser();
-
-    // Perform & output startup verification (Step 7)
+    // Perform & output startup verification
     await logStartupVerification();
 
     return {
       success: true,
       email: adminEmail,
       action: 'VERIFIED',
-      details: ['Admin account is active and verified with valid credentials and Super Admin role'],
+      details: ['Admin account is active and verified with valid role assignment'],
     };
   } catch (error: any) {
     console.error(`[Bootstrap] Error verifying administrator account:`, error?.message || error);
     throw error;
-  }
-}
-
-/**
- * Temporary Recovery Superadmin Bootstrap
- * Ensures recovery_admin (recovery@orbit.local / Orbit@123) is provisioned with Super Admin role.
- */
-export async function bootstrapRecoveryUser(): Promise<void> {
-  const recoveryEmail = 'recovery@orbit.local';
-  const recoveryPassword = 'Orbit@123';
-  const recoveryUsername = 'recovery_admin';
-
-  let superAdminRole = await prisma.role.findFirst({
-    where: {
-      OR: [
-        { name: 'Super Admin' },
-        { name: 'super admin' },
-      ],
-    },
-  });
-
-  if (!superAdminRole) {
-    superAdminRole = await prisma.role.create({
-      data: {
-        name: 'Super Admin',
-        description: 'Full control over every module, plus user activity monitoring',
-      },
-    });
-  }
-
-  const existingRecovery = await prisma.user.findUnique({
-    where: { email: recoveryEmail },
-    include: { roles: true },
-  });
-
-  const hashed = await bcrypt.hash(recoveryPassword, 10);
-
-  if (!existingRecovery) {
-    await prisma.user.create({
-      data: {
-        email: recoveryEmail,
-        firstName: 'Recovery',
-        lastName: 'Admin',
-        employeeCode: 'EMP-REC01',
-        password: hashed,
-        isActive: true,
-        loginAccess: true,
-        status: 'Active',
-        roles: {
-          connect: [{ id: superAdminRole.id }],
-        },
-      },
-    });
-    console.log(`[Bootstrap] Recovery superadmin created: ${recoveryEmail} (username: ${recoveryUsername})`);
-  } else {
-    const isPwMatch = await bcrypt.compare(recoveryPassword, existingRecovery.password || '');
-    const hasRole = existingRecovery.roles.some(r => ['super admin', 'admin'].includes(r.name.toLowerCase()));
-    
-    const updateData: any = {};
-    if (!existingRecovery.isActive || !existingRecovery.loginAccess || existingRecovery.deletedAt) {
-      updateData.isActive = true;
-      updateData.loginAccess = true;
-      updateData.status = 'Active';
-      updateData.deletedAt = null;
-    }
-    if (!hasRole) {
-      updateData.roles = { connect: [{ id: superAdminRole.id }] };
-    }
-    if (!isPwMatch) {
-      updateData.password = hashed;
-    }
-    if (Object.keys(updateData).length > 0) {
-      await prisma.user.update({
-        where: { id: existingRecovery.id },
-        data: updateData,
-      });
-      console.log(`[Bootstrap] Recovery superadmin verified and repaired: ${recoveryEmail}`);
-    } else {
-      console.log(`[Bootstrap] Recovery superadmin verified: ${recoveryEmail}`);
-    }
   }
 }
 
@@ -368,13 +322,13 @@ export async function logStartupVerification(): Promise<{ totalUsers: number; ad
   });
 
   const totalUsers = users.length;
-  const adminFound = users.some(u => 
-    u.isActive && u.loginAccess && 
-    (u.roles.some(r => r.name.toLowerCase().includes('admin')) || u.email.toLowerCase().includes('admin'))
+  const adminFound = users.some(u =>
+    u.isActive && u.loginAccess &&
+    u.roles.some(r => ['super admin', 'superadmin', 'admin'].includes(r.name.toLowerCase()))
   );
-  const superadminFound = users.some(u => 
-    u.isActive && u.loginAccess && 
-    u.roles.some(r => r.name.toLowerCase() === 'super admin' || r.name.toLowerCase() === 'superadmin')
+  const superadminFound = users.some(u =>
+    u.isActive && u.loginAccess &&
+    u.roles.some(r => ['super admin', 'superadmin'].includes(r.name.toLowerCase()))
   );
 
   console.log('\n=============================================================');

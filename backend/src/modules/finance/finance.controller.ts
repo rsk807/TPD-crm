@@ -2,6 +2,7 @@ import { Request } from 'express';
 import { BaseController } from '../../controllers/base.controller.js';
 import prisma from '../../prisma/index.js';
 import { startOfMonth, endOfMonth, startOfYear, endOfYear, subMonths } from 'date-fns';
+import { decimalToNumber, toDecimal } from '../../utils/calculations.js';
 
 export class FinanceDashboardController extends BaseController {
   getStats = this.handleRequest(async (req: Request) => {
@@ -74,11 +75,14 @@ export class FinanceDashboardController extends BaseController {
       }
     });
 
-    const categoryStats = categories.map(c => ({
-      name: c.name,
-      amount: c.expenses.reduce((sum, e) => sum + e.amount, 0),
-      count: c._count.expenses
-    })).filter(c => c.amount > 0);
+    const categoryStats = categories.map(c => {
+      const sum = c.expenses.reduce((acc, e) => acc.plus(toDecimal(e.amount, 0)), toDecimal(0));
+      return {
+        name: c.name,
+        amount: decimalToNumber(sum),
+        count: c._count.expenses
+      };
+    }).filter(c => c.amount > 0);
 
     return {
       mtdExpenses: mtdExpensesAgg._sum.amount || 0,

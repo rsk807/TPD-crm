@@ -61,9 +61,11 @@ export function NotificationDropdown() {
       const token = localStorage.getItem("token");
       if (!token) return;
 
-      const notifRes = await fetch("/api/auth/notifications?unreadOnly=true", {
+      const notifResp = await fetch("/api/auth/notifications?unreadOnly=true", {
         headers: { Authorization: `Bearer ${token}` }
-      }).then(r => r.json());
+      });
+      if (!notifResp.ok) return;
+      const notifRes = await notifResp.json();
 
       if (notifRes.data || Array.isArray(notifRes)) {
         const raw = notifRes.data || notifRes;
@@ -86,14 +88,16 @@ export function NotificationDropdown() {
       }
 
       if (isAdmin) {
-        const reqRes = await fetch("/api/auth/password-reset-requests", {
+        const reqResp = await fetch("/api/auth/password-reset-requests", {
           headers: { Authorization: `Bearer ${token}` }
-        }).then(r => r.json());
-
-        if (reqRes.data || Array.isArray(reqRes)) {
-          const rawReqs = reqRes.data || reqRes;
-          const pending = Array.isArray(rawReqs) ? rawReqs.filter((r: any) => r.status === "Pending") : [];
-          setResetRequests(pending);
+        });
+        if (reqResp.ok) {
+          const reqRes = await reqResp.json();
+          if (reqRes.data || Array.isArray(reqRes)) {
+            const rawReqs = reqRes.data || reqRes;
+            const pending = Array.isArray(rawReqs) ? rawReqs.filter((r: any) => r.status === "Pending") : [];
+            setResetRequests(pending);
+          }
         }
       }
     } catch (err) {
@@ -107,7 +111,7 @@ export function NotificationDropdown() {
       if (typeof document === "undefined" || document.visibilityState === "visible") {
         fetchData();
       }
-    }, 4000);
+    }, 60000);
 
     const handleSync = () => {
       if (typeof document === "undefined" || document.visibilityState === "visible") {

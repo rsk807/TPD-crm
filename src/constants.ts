@@ -119,7 +119,7 @@ export const SIDEBAR_MENU = [
     icon: BarChart2,
     items: [
       { title: "Sales Report", path: "/reports/sales", icon: BarChart2, requiredPermissions: ["reports.sales"] },
-      { title: "Efficiency Report", path: "/reports/efficiency", icon: TrendingUp, requiredPermissions: ["customer.view"] },
+      { title: "Efficiency Report", path: "/reports/efficiency", icon: TrendingUp, requiredPermissions: ["reports.sales"] },
       { title: "Purchase Report", path: "/reports/purchase", icon: BarChart3, requiredPermissions: ["reports.purchase"] },
       { title: "Stock Report", path: "/reports/stock", icon: Box, requiredPermissions: ["reports.stock"] },
       { title: "Finance Report", path: "/reports/finance", icon: PieChart, requiredPermissions: ["reports.finance"] },
@@ -135,8 +135,8 @@ export const SIDEBAR_MENU = [
     title: "SYSTEM",
     icon: Settings,
     items: [
-      { title: "Operations Center", path: "/system/operations", icon: Server, requiredPermission: "settings.view" },
-      { title: "Data Explorer", path: "/system/explorer", icon: Database, requiredPermission: "settings.view" },
+      { title: "Operations Center", path: "/system/operations", icon: Server, requiredPermissions: ["settings.view", "audit.view"] },
+      { title: "Data Explorer", path: "/system/explorer", icon: Database, requiredPermission: "audit.view" },
       { title: "Roles", path: "/system/roles", icon: Shield, requiredPermission: "role.view" },
       { title: "Permissions", path: "/system/permissions", icon: Key, requiredPermission: "permission.view" },
       { title: "Documentation", path: "/system/docs", icon: FileText, requiredPermission: "settings.view" },

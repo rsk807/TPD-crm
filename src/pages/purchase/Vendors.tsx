@@ -45,6 +45,7 @@ import { toast } from "sonner";
 import { ColumnVisibilityDropdown } from "@/components/shared/ColumnVisibilityDropdown";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { usePermission } from "@/lib/AuthContext";
+import { downloadCsv, downloadXlsxSheet } from "@/lib/spreadsheet";
 import { VendorForm } from "@/components/purchase/VendorForm";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -173,9 +174,30 @@ export default function VendorsPage() {
     }
   };
 
-  const handleExport = (format: string) => {
-    toast.success(`Exporting as ${format.toUpperCase()}...`);
-    // Mock export
+  const handleExport = (format: "csv" | "excel") => {
+    if (!vendors.length) {
+      toast.error("No vendors to export");
+      return;
+    }
+    const headers = ["Name", "Code", "Company", "Email", "Phone", "Payment Terms", "Status"];
+    const rows = vendors.map((v) => [
+      v.name || "",
+      v.code || "",
+      v.companyName || "",
+      v.email || "",
+      v.phone || "",
+      v.paymentTerms || "",
+      v.status || ""
+    ]);
+    const dateStamp = new Date().toISOString().split("T")[0];
+    if (format === "excel") {
+      void downloadXlsxSheet(`vendors_${dateStamp}.xlsx`, "Vendors", [headers, ...rows])
+        .then(() => toast.success(`Exported ${vendors.length} vendors to Excel`))
+        .catch(() => toast.error("Failed to export Excel workbook"));
+    } else {
+      downloadCsv(`vendors_${dateStamp}.csv`, headers, rows);
+      toast.success(`Exported ${vendors.length} vendors to CSV`);
+    }
   };
 
   const handleImport = () => {
@@ -255,8 +277,7 @@ export default function VendorsPage() {
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-32 rounded-xl dark:bg-slate-900 dark:border-slate-700">
                 <DropdownMenuItem onClick={() => handleExport('csv')} className="text-xs font-bold">CSV</DropdownMenuItem>
-                <DropdownMenuItem onClick={() => handleExport('excel')} className="text-xs font-bold">EXCEL</DropdownMenuItem>
-                <DropdownMenuItem onClick={() => handleExport('pdf')} className="text-xs font-bold">PDF</DropdownMenuItem>
+                <DropdownMenuItem onClick={() => handleExport('excel')} className="text-xs font-bold">EXCEL (.xlsx)</DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
           )}
@@ -497,22 +518,6 @@ export default function VendorsPage() {
             onPageChange={setPage}
             onPageSizeChange={setPageSize}
           />
-          <div className="hidden">
-         </div>
-
-         {/* Pagination Footer */}
-         {false && !loading && paginatedVendors.length > 0 && (
-           <div className="bg-slate-50/50 dark:bg-slate-800/50 px-6 py-4 border-t border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-4">
-              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest italic decoration-blue-500/10 underline underline-offset-4">
-                Showing {vendors.length} Suppliers
-              </span>
-              <div className="flex gap-1">
-                 <Button variant="ghost" size="icon" className="h-8 w-8 rounded-xl text-slate-400 disabled:opacity-30"><ChevronRight className="h-4 w-4 rotate-180" /></Button>
-                 <Button variant="ghost" className="h-8 min-w-[32px] rounded-xl font-bold text-[10px] bg-blue-600 text-white shadow-premium">1</Button>
-                 <Button variant="ghost" size="icon" className="h-8 w-8 rounded-xl text-slate-400"><ChevronRight className="h-4 w-4" /></Button>
-              </div>
-           </div>
-         )}
       </Card>
 
       {/* Empty State */}

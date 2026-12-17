@@ -59,18 +59,22 @@ model User {
   assignedFollowUps     FollowUp[]             @relation("FollowUpAssignee")
   createdFollowUps      FollowUp[]             @relation("FollowUpCreator")
   followUpReminderLogs  FollowUpReminderLog[]
+  approvedExpenses      Expense[]              @relation("ExpenseApprover")
+  vendorActivities      Activity[]             @relation("VendorActivityUser")
+  ticketActivities      TicketActivity[]       @relation("TicketActivityUser")
 
   @@map("users")
 }
 
 model Department {
-  id          String   @id @default(uuid())
-  name        String   @unique
+  id          String           @id @default(uuid())
+  name        String           @unique
   description String?
-  isActive    Boolean  @default(true)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  isActive    Boolean          @default(true)
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
   users       User[]
+  invitations UserInvitation[]
 
   @@map("departments")
 }
@@ -88,17 +92,20 @@ model Location {
 }
 
 model UserInvitation {
-  id           String   @id @default(uuid())
-  email        String   @unique
+  id           String      @id @default(uuid())
+  email        String      @unique
   name         String
-  departmentId String
-  roleId       String
-  token        String?  @unique
-  status       String   @default("Pending")
+  departmentId String?
+  roleId       String?
+  token        String?     @unique
+  status       String      @default("Pending")
   expiresAt    DateTime
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+  department   Department? @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  role         Role?       @relation(fields: [roleId], references: [id], onDelete: SetNull)
 
+  @@index([status])
   @@map("user_invitations")
 }
 
@@ -137,6 +144,9 @@ model Todo {
   assignees   User[]     @relation("TodoAssignees")
   followUp    FollowUp?  @relation("FollowUpTodo")
 
+  @@index([creatorId])
+  @@index([dueDate])
+  @@index([status])
   @@map("todos")
 }
 
@@ -148,6 +158,7 @@ model Role {
   updatedAt   DateTime         @updatedAt
   permissions RolePermission[]
   users       User[]           @relation("RoleToUser")
+  invitations UserInvitation[]
 
   @@map("roles")
 }
@@ -199,7 +210,7 @@ model Category {
 
 model Expense {
   id              String    @id @default(uuid())
-  amount          Float
+  amount          Decimal   @db.Decimal(14, 2)
   date            DateTime
   description     String?
   categoryId      String
@@ -214,7 +225,11 @@ model Expense {
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
   category        Category  @relation(fields: [categoryId], references: [id])
+  approver        User?     @relation("ExpenseApprover", fields: [approvedBy], references: [id], onDelete: SetNull)
 
+  @@index([categoryId])
+  @@index([status])
+  @@index([date])
   @@map("expenses")
 }
 
@@ -223,13 +238,14 @@ model LedgerEntry {
   date        DateTime @default(now())
   description String
   type        String   @default("expense")
-  debit       Float    @default(0)
-  credit      Float    @default(0)
-  balance     Float
+  debit       Decimal  @default(0) @db.Decimal(14, 2)
+  credit      Decimal  @default(0) @db.Decimal(14, 2)
+  balance     Decimal  @db.Decimal(14, 2)
   reference   String?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
+  @@index([date, createdAt])
   @@map("ledger_entries")
 }
 
@@ -242,7 +258,10 @@ model Activity {
   entityId  String?
   createdAt DateTime @default(now())
   vendor    Vendor?  @relation(fields: [vendorId], references: [id])
+  user      User?    @relation("VendorActivityUser", fields: [userId], references: [id], onDelete: SetNull)
 
+  @@index([vendorId])
+  @@index([userId])
   @@map("activities")
 }
 
@@ -274,30 +293,33 @@ model Warehouse {
 }
 
 model Inventory {
-  id           String                @id @default(uuid())
-  sku          String                @unique
-  name         String
-  description  String?
-  categoryId   String?
-  vendorId     String?
-  costPrice    Float                 @default(0)
-  sellingPrice Float                 @default(0)
-  currentStock Int                   @default(0)
-  minimumStock Int                   @default(10)
-  reorderLevel Int                   @default(15)
-  unit         String                @default("pc")
-  status       String                @default("In Stock")
-  type         String                @default("Product")
-  isTracked    Boolean               @default(true)
-  isActive     Boolean               @default(true)
-  warehouseId  String?
-  createdAt    DateTime              @default(now())
-  updatedAt    DateTime              @updatedAt
-  adjustments  InventoryAdjustment[]
-  movements    StockMovement[]
-  category     InventoryCategory?    @relation(fields: [categoryId], references: [id])
-  vendor       Vendor?               @relation(fields: [vendorId], references: [id])
-  warehouse    Warehouse?            @relation(fields: [warehouseId], references: [id])
+  id                 String                @id @default(uuid())
+  sku                String                @unique
+  name               String
+  description        String?
+  categoryId         String?
+  vendorId           String?
+  costPrice          Decimal               @default(0) @db.Decimal(14, 2)
+  sellingPrice       Decimal               @default(0) @db.Decimal(14, 2)
+  currentStock       Int                   @default(0)
+  minimumStock       Int                   @default(10)
+  reorderLevel       Int                   @default(15)
+  unit               String                @default("pc")
+  status             String                @default("In Stock")
+  type               String                @default("Product")
+  isTracked          Boolean               @default(true)
+  isActive           Boolean               @default(true)
+  warehouseId        String?
+  createdAt          DateTime              @default(now())
+  updatedAt          DateTime              @updatedAt
+  adjustments        InventoryAdjustment[]
+  movements          StockMovement[]
+  category           InventoryCategory?    @relation(fields: [categoryId], references: [id])
+  vendor             Vendor?               @relation(fields: [vendorId], references: [id])
+  warehouse          Warehouse?            @relation(fields: [warehouseId], references: [id])
+  purchaseOrderItems PurchaseOrderItem[]
+  goodsReceiptItems  GoodsReceiptItem[]
+  vendorBillItems    VendorBillItem[]
 
   @@map("inventory_products")
 }
@@ -312,7 +334,7 @@ model StockMovement {
   afterStock    Int        @default(0)
   referenceType String?
   referenceId   String?
-  cost          Float?
+  cost          Decimal?   @db.Decimal(14, 2)
   notes         String?
   createdBy     String?
   date          DateTime   @default(now())
@@ -320,6 +342,8 @@ model StockMovement {
   product       Inventory  @relation(fields: [productId], references: [id])
   warehouse     Warehouse? @relation(fields: [warehouseId], references: [id])
 
+  @@index([productId])
+  @@index([date])
   @@map("inventory_movements")
 }
 
@@ -361,6 +385,7 @@ model Vendor {
   activities          Activity[]
   inventory           Inventory[]
   purchaseOrders      PurchaseOrder[]
+  goodsReceipts       GoodsReceipt[]
   bills               VendorBill[]
 
   @@map("vendors")
@@ -375,7 +400,7 @@ model Lead {
   phone             String?
   source            String?
   pipelineStage     String        @default("New")
-  value             Float         @default(0)
+  value             Decimal       @default(0) @db.Decimal(14, 2)
   assignedUserId    String?
   priority          String        @default("Medium")
   notes             String?
@@ -404,6 +429,10 @@ model Lead {
   todos             Todo[]
   followUps         FollowUp[]
 
+  @@index([assignedUserId])
+  @@index([pipelineStage])
+  @@index([status])
+  @@index([email])
   @@map("leads")
 }
 
@@ -429,7 +458,13 @@ model Customer {
   meetings       Meeting[]
   tickets        Ticket[]
   todos          Todo[]
+  invoices       Invoice[]
+  payments       Payment[]
+  quotations     Quotation[]
+  orders         Order[]
 
+  @@index([assignedUserId])
+  @@index([email])
   @@map("customers")
 }
 
@@ -457,6 +492,8 @@ model Contact {
   assignedUser           User?     @relation("ContactAssignee", fields: [assignedUserId], references: [id])
   customer               Customer? @relation(fields: [customerId], references: [id])
 
+  @@index([assignedUserId])
+  @@index([customerId])
   @@map("contacts")
 }
 
@@ -486,6 +523,9 @@ model Ticket {
   assignedUser     User?            @relation("TicketAssignee", fields: [assignedUserId], references: [id])
   customer         Customer?        @relation(fields: [customerId], references: [id])
 
+  @@index([assignedUserId])
+  @@index([customerId])
+  @@index([status])
   @@map("tickets")
 }
 
@@ -498,7 +538,9 @@ model TicketActivity {
   newValue  String?
   createdAt DateTime @default(now())
   ticket    Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  user      User?    @relation("TicketActivityUser", fields: [userId], references: [id], onDelete: SetNull)
 
+  @@index([ticketId])
   @@map("ticket_activities")
 }
 
@@ -534,13 +576,13 @@ model Invoice {
   customerName  String?
   issueDate     DateTime  @default(now())
   dueDate       DateTime
-  amount        Float
-  discount      Float     @default(0)
+  amount        Decimal   @db.Decimal(14, 2)
+  discount      Decimal   @default(0) @db.Decimal(14, 2)
   discountType  String    @default("Fixed")
-  discountValue Float     @default(0)
-  taxAmount     Float     @default(0)
-  totalAmount   Float
-  balance       Float     @default(0)
+  discountValue Decimal   @default(0) @db.Decimal(14, 2)
+  taxAmount     Decimal   @default(0) @db.Decimal(14, 2)
+  totalAmount   Decimal   @db.Decimal(14, 2)
+  balance       Decimal   @default(0) @db.Decimal(14, 2)
   status        String    @default("draft")
   items         Json?
   notes         String?
@@ -549,7 +591,12 @@ model Invoice {
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
   payments      Payment[]
+  customer      Customer  @relation(fields: [customerId], references: [id])
+  order         Order?    @relation(fields: [orderId], references: [id], onDelete: SetNull)
 
+  @@index([customerId])
+  @@index([status])
+  @@index([dueDate])
   @@map("invoices")
 }
 
@@ -559,19 +606,23 @@ model Payment {
   invoiceId     String
   customerId    String?
   customerName  String?
-  amount        Float
+  amount        Decimal   @db.Decimal(14, 2)
   date          DateTime  @default(now())
   method        String
   status        String    @default("Success")
   note          String?
   reference     String?
-  refundAmount  Float?
+  refundAmount  Decimal?  @db.Decimal(14, 2)
   refundDate    DateTime?
   refundReason  String?
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
   invoice       Invoice   @relation(fields: [invoiceId], references: [id])
+  customer      Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
 
+  @@index([invoiceId])
+  @@index([customerId])
+  @@index([date])
   @@map("payments")
 }
 
@@ -583,44 +634,53 @@ model Quotation {
   title         String?
   issueDate     DateTime @default(now())
   validUntil    DateTime
-  subtotal      Float    @default(0)
-  discount      Float    @default(0)
+  subtotal      Decimal  @default(0) @db.Decimal(14, 2)
+  discount      Decimal  @default(0) @db.Decimal(14, 2)
   discountType  String   @default("Fixed")
-  discountValue Float    @default(0)
-  taxAmount     Float    @default(0)
-  totalAmount   Float    @default(0)
+  discountValue Decimal  @default(0) @db.Decimal(14, 2)
+  taxAmount     Decimal  @default(0) @db.Decimal(14, 2)
+  totalAmount   Decimal  @default(0) @db.Decimal(14, 2)
   status        String   @default("Draft")
   items         Json?
   notes         String?
   terms         String?
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
+  customer      Customer @relation(fields: [customerId], references: [id])
+  order         Order?
 
+  @@index([customerId])
+  @@index([status])
   @@map("quotations")
 }
 
 model Order {
-  id            String    @id @default(uuid())
-  number        String    @unique
+  id            String     @id @default(uuid())
+  number        String     @unique
   customerId    String
   customerName  String?
   title         String?
-  issueDate     DateTime  @default(now())
+  issueDate     DateTime   @default(now())
   deliveryDate  DateTime?
-  subtotal      Float     @default(0)
-  discount      Float     @default(0)
-  discountType  String    @default("Fixed")
-  discountValue Float     @default(0)
-  taxAmount     Float     @default(0)
-  totalAmount   Float     @default(0)
-  status        String    @default("Draft")
+  subtotal      Decimal    @default(0) @db.Decimal(14, 2)
+  discount      Decimal    @default(0) @db.Decimal(14, 2)
+  discountType  String     @default("Fixed")
+  discountValue Decimal    @default(0) @db.Decimal(14, 2)
+  taxAmount     Decimal    @default(0) @db.Decimal(14, 2)
+  totalAmount   Decimal    @default(0) @db.Decimal(14, 2)
+  status        String     @default("Draft")
   items         Json?
   notes         String?
   terms         String?
-  quotationId   String?   @unique
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  quotationId   String?    @unique
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+  customer      Customer   @relation(fields: [customerId], references: [id])
+  quotation     Quotation? @relation(fields: [quotationId], references: [id], onDelete: SetNull)
+  invoices      Invoice[]
 
+  @@index([customerId])
+  @@index([status])
   @@map("orders")
 }
 
@@ -633,12 +693,12 @@ model PurchaseOrder {
   deliveryDate     DateTime?
   expectedDelivery DateTime?
   currency         String              @default("USD")
-  subtotal         Float               @default(0)
-  taxAmount        Float               @default(0)
+  subtotal         Decimal             @default(0) @db.Decimal(14, 2)
+  taxAmount        Decimal             @default(0) @db.Decimal(14, 2)
   discountType     String              @default("Fixed")
-  discountValue    Float               @default(0)
-  discountAmount   Float               @default(0)
-  totalAmount      Float               @default(0)
+  discountValue    Decimal             @default(0) @db.Decimal(14, 2)
+  discountAmount   Decimal             @default(0) @db.Decimal(14, 2)
+  totalAmount      Decimal             @default(0) @db.Decimal(14, 2)
   status           String              @default("Draft")
   notes            String?
   terms            String?
@@ -649,28 +709,33 @@ model PurchaseOrder {
   vendor           Vendor              @relation(fields: [vendorId], references: [id])
   bills            VendorBill[]
 
+  @@index([vendorId])
+  @@index([status])
   @@map("purchase_orders")
 }
 
 model PurchaseOrderItem {
-  id               String        @id @default(uuid())
+  id               String             @id @default(uuid())
   purchaseOrderId  String
   productId        String?
   productName      String
   description      String?
-  quantity         Float         @default(1)
-  receivedQuantity Float         @default(0)
-  unitPrice        Float         @default(0)
-  taxPercent       Float         @default(0)
-  taxAmount        Float         @default(0)
-  discountType     String        @default("Fixed")
-  discountValue    Float         @default(0)
-  discountAmount   Float         @default(0)
-  totalAmount      Float         @default(0)
-  createdAt        DateTime      @default(now())
-  updatedAt        DateTime      @updatedAt
-  purchaseOrder    PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
+  quantity         Decimal            @default(1) @db.Decimal(14, 4)
+  receivedQuantity Decimal            @default(0) @db.Decimal(14, 4)
+  unitPrice        Decimal            @default(0) @db.Decimal(14, 2)
+  taxPercent       Decimal            @default(0) @db.Decimal(6, 2)
+  taxAmount        Decimal            @default(0) @db.Decimal(14, 2)
+  discountType     String             @default("Fixed")
+  discountValue    Decimal            @default(0) @db.Decimal(14, 2)
+  discountAmount   Decimal            @default(0) @db.Decimal(14, 2)
+  totalAmount      Decimal            @default(0) @db.Decimal(14, 2)
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+  purchaseOrder    PurchaseOrder      @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
+  product          Inventory?         @relation(fields: [productId], references: [id], onDelete: SetNull)
+  receiptItems     GoodsReceiptItem[]
 
+  @@index([purchaseOrderId])
   @@map("purchase_order_items")
 }
 
@@ -686,20 +751,25 @@ model GoodsReceipt {
   updatedAt       DateTime           @updatedAt
   items           GoodsReceiptItem[]
   purchaseOrder   PurchaseOrder      @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
+  vendor          Vendor             @relation(fields: [vendorId], references: [id])
 
+  @@index([purchaseOrderId])
+  @@index([vendorId])
   @@map("goods_receipts")
 }
 
 model GoodsReceiptItem {
-  id                  String       @id @default(uuid())
+  id                  String            @id @default(uuid())
   receiptId           String
   purchaseOrderItemId String
   productId           String?
   productName         String
-  quantity            Float        @default(0)
-  createdAt           DateTime     @default(now())
-  updatedAt           DateTime     @updatedAt
-  receipt             GoodsReceipt @relation(fields: [receiptId], references: [id], onDelete: Cascade)
+  quantity            Decimal           @default(0) @db.Decimal(14, 4)
+  createdAt           DateTime          @default(now())
+  updatedAt           DateTime          @updatedAt
+  receipt             GoodsReceipt      @relation(fields: [receiptId], references: [id], onDelete: Cascade)
+  purchaseOrderItem   PurchaseOrderItem @relation(fields: [purchaseOrderItemId], references: [id], onDelete: Cascade)
+  product             Inventory?        @relation(fields: [productId], references: [id], onDelete: SetNull)
 
   @@map("goods_receipt_items")
 }
@@ -713,12 +783,12 @@ model VendorBill {
   issueDate       DateTime            @default(now())
   dueDate         DateTime
   currency        String              @default("USD")
-  subtotal        Float               @default(0)
-  taxAmount       Float               @default(0)
-  discountAmount  Float               @default(0)
-  totalAmount     Float               @default(0)
-  paidAmount      Float               @default(0)
-  balance         Float               @default(0)
+  subtotal        Decimal             @default(0) @db.Decimal(14, 2)
+  taxAmount       Decimal             @default(0) @db.Decimal(14, 2)
+  discountAmount  Decimal             @default(0) @db.Decimal(14, 2)
+  totalAmount     Decimal             @default(0) @db.Decimal(14, 2)
+  paidAmount      Decimal             @default(0) @db.Decimal(14, 2)
+  balance         Decimal             @default(0) @db.Decimal(14, 2)
   status          String              @default("unpaid")
   notes           String?
   terms           String?
@@ -731,6 +801,9 @@ model VendorBill {
   purchaseOrder   PurchaseOrder?      @relation(fields: [purchaseOrderId], references: [id])
   vendor          Vendor              @relation(fields: [vendorId], references: [id])
 
+  @@index([vendorId])
+  @@index([status])
+  @@index([dueDate])
   @@map("vendor_bills")
 }
 
@@ -740,16 +813,17 @@ model VendorBillItem {
   productId       String?
   productName     String?
   description     String?
-  quantity        Float      @default(1)
-  unitPrice       Float      @default(0)
-  taxPercent      Float      @default(0)
-  taxAmount       Float      @default(0)
-  discountPercent Float      @default(0)
-  discountAmount  Float      @default(0)
-  lineTotal       Float      @default(0)
+  quantity        Decimal    @default(1) @db.Decimal(14, 4)
+  unitPrice       Decimal    @default(0) @db.Decimal(14, 2)
+  taxPercent      Decimal    @default(0) @db.Decimal(6, 2)
+  taxAmount       Decimal    @default(0) @db.Decimal(14, 2)
+  discountPercent Decimal    @default(0) @db.Decimal(6, 2)
+  discountAmount  Decimal    @default(0) @db.Decimal(14, 2)
+  lineTotal       Decimal    @default(0) @db.Decimal(14, 2)
   createdAt       DateTime   @default(now())
   updatedAt       DateTime   @updatedAt
   bill            VendorBill @relation(fields: [billId], references: [id], onDelete: Cascade)
+  product         Inventory? @relation(fields: [productId], references: [id], onDelete: SetNull)
 
   @@map("vendor_bill_items")
 }
@@ -757,7 +831,7 @@ model VendorBillItem {
 model VendorBillPayment {
   id            String     @id @default(uuid())
   billId        String
-  amount        Float
+  amount        Decimal    @db.Decimal(14, 2)
   paymentMethod String
   referenceNo   String?
   paymentDate   DateTime   @default(now())
@@ -785,7 +859,7 @@ model Currency {
   code      String   @unique
   name      String
   symbol    String
-  rate      Float    @default(1.0)
+  rate      Decimal  @default(1.0) @db.Decimal(12, 6)
   isDefault Boolean  @default(false)
   isActive  Boolean  @default(true)
   createdAt DateTime @default(now())
@@ -797,7 +871,7 @@ model Currency {
 model TaxRate {
   id        String   @id @default(uuid())
   name      String
-  rate      Float
+  rate      Decimal  @db.Decimal(6, 2)
   isActive  Boolean  @default(true)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -851,6 +925,9 @@ model AuditLog {
   createdAt DateTime @default(now())
   user      User?    @relation(fields: [userId], references: [id])
 
+  @@index([userId])
+  @@index([createdAt])
+  @@index([module])
   @@map("audit_logs")
 }
 
@@ -867,6 +944,8 @@ model PasswordResetRequest {
   approver   User?     @relation("ResetApprover", fields: [approverId], references: [id])
   user       User      @relation("UserResetRequests", fields: [userId], references: [id], onDelete: Cascade)
 
+  @@index([status])
+  @@index([userId])
   @@map("password_reset_requests")
 }
 
@@ -884,6 +963,7 @@ model Notification {
   deletedAt  DateTime?
   user       User?     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
+  @@index([userId, deletedAt, isRead])
   @@map("notifications")
 }
 

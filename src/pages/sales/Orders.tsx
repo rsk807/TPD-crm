@@ -54,6 +54,7 @@ import {
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
 import { api } from "@/lib/api";
+import { downloadCsv } from "@/lib/spreadsheet";
 import { toast } from "sonner";
 import { format } from "date-fns";
 
@@ -172,27 +173,20 @@ export default function OrdersPage() {
   };
 
   const exportData = () => {
-    const headers = visibleColumns.map(k => COLUMN_KEYS.find(c => c.key === k)?.label).join(",");
-    const rows = orders.map(o => {
-      const row: any = [];
+    const headers = visibleColumns.map((k) => COLUMN_KEYS.find((c) => c.key === k)?.label || k);
+    const rows = orders.map((o) => {
+      const row: unknown[] = [];
       if (visibleColumns.includes("number")) row.push(o.number);
-      if (visibleColumns.includes("customer")) row.push(`"${o.customerName}"`);
+      if (visibleColumns.includes("customer")) row.push(o.customerName);
       if (visibleColumns.includes("status")) row.push(o.status);
       if (visibleColumns.includes("orderDate")) row.push(format(new Date(o.issueDate), "yyyy-MM-dd"));
       if (visibleColumns.includes("deliveryDate")) row.push(o.deliveryDate ? format(new Date(o.deliveryDate), "yyyy-MM-dd") : "");
       if (visibleColumns.includes("total")) row.push(o.totalAmount);
       if (visibleColumns.includes("createdAt")) row.push(format(new Date(o.createdAt), "yyyy-MM-dd"));
-      return row.join(",");
-    }).join("\n");
+      return row;
+    });
 
-    const csvContent = "data:text/csv;charset=utf-8," + headers + "\n" + rows;
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
-    link.setAttribute("download", `Orders_${format(new Date(), "yyyyMMdd")}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    downloadCsv(`Orders_${format(new Date(), "yyyyMMdd")}.csv`, headers, rows);
   };
 
   const isVisible = (key: string) => visibleColumns.includes(key);

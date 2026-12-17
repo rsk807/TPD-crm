@@ -1,8 +1,28 @@
 import { Request } from 'express';
 import { BaseController } from '../../controllers/base.controller.js';
 import prisma from '../../prisma/index.js';
-import { getOwnershipFilter } from '../../utils/auth-helper.js';
+import { getOwnershipFilter, findScopedOrThrow, isUnrestrictedScope, SAFE_USER_SELECT } from '../../utils/auth-helper.js';
 import { isSuperRole } from '../../permissions/index.js';
+
+const pickCustomerFields = (body: Record<string, any>) => {
+  const out: Record<string, any> = {};
+  const strFields = ['name', 'email', 'phone', 'type', 'status', 'source', 'companyName', 'notes', 'address'];
+  for (const f of strFields) {
+    if (body[f] !== undefined) out[f] = typeof body[f] === 'string' ? body[f].trim() : body[f];
+  }
+  if (body.nextFollowUp !== undefined) {
+    if (!body.nextFollowUp) out.nextFollowUp = null;
+    else {
+      const d = new Date(body.nextFollowUp);
+      if (Number.isNaN(d.getTime())) throw { status: 400, message: 'Invalid nextFollowUp date' };
+      out.nextFollowUp = d;
+    }
+  }
+  if (body.assignedUserId !== undefined) {
+    out.assignedUserId = (body.assignedUserId === 'none' || body.assignedUserId === '') ? null : body.assignedUserId;
+  }
+  return out;
+};
 
 export class CustomersController extends BaseController {
   getAll = this.handleRequest(async (req: Request) => {
@@ -30,7 +50,7 @@ export class CustomersController extends BaseController {
     if (source && source !== 'all') {
       andClauses.push({ source });
     }
-    if (!ownershipFilter.assignedUserId && assignedUserId && assignedUserId !== 'all') {
+    if (isUnrestrictedScope(ownershipFilter) && assignedUserId && assignedUserId !== 'all') {
       andClauses.push({ assignedUserId });
     }
 
@@ -40,7 +60,7 @@ export class CustomersController extends BaseController {
       where,
       include: {
         assignedUser: {
-          select: { id: true, firstName: true, lastName: true }
+          select: SAFE_USER_SELECT
         }
       },
       orderBy: { createdAt: 'desc' }
@@ -49,38 +69,33 @@ export class CustomersController extends BaseController {
 
   getById = this.handleRequest(async (req: Request) => {
     const ownershipFilter = await getOwnershipFilter(req, 'customers');
-    const item = await prisma.customer.findUnique({
-      where: { id: req.params.id },
-      include: {
-        assignedUser: {
-          select: { id: true, firstName: true, lastName: true }
-        },
-        contacts: true,
-        leads: { include: { assignedUser: { select: { id: true, firstName: true, lastName: true } } } },
-        meetings: { include: { attendees: { select: { id: true, firstName: true, lastName: true } }, reminders: true } },
-        todos: { include: { assignees: { select: { id: true, firstName: true, lastName: true } } } },
-        activities: { orderBy: { createdAt: 'desc' }, take: 100 },
-        tickets: true,
+    return await findScopedOrThrow(
+      prisma.customer,
+      req.params.id,
+      ownershipFilter,
+      'Customer',
+      {
+        include: {
+          assignedUser: { select: SAFE_USER_SELECT },
+          contacts: true,
+          leads: { include: { assignedUser: { select: SAFE_USER_SELECT } } },
+          meetings: { include: { attendees: { select: SAFE_USER_SELECT }, reminders: true } },
+          todos: { include: { assignees: { select: SAFE_USER_SELECT } } },
+          activities: { orderBy: { createdAt: 'desc' }, take: 100 },
+          tickets: true,
+        }
       }
-    });
-    if (!item) return null;
-    if (ownershipFilter.assignedUserId && item.assignedUserId !== ownershipFilter.assignedUserId) {
-      throw { status: 403, message: 'You do not have access to this customer' };
-    }
-    return item;
+    );
   });
 
   create = this.handleRequest(async (req: Request) => {
-    const { id, ...data } = req.body;
-    
-    // Clean up empty strings or 'none' for relations
-    const cleanedData: any = { ...data };
-    if (cleanedData.assignedUserId === 'none' || cleanedData.assignedUserId === '') {
-      cleanedData.assignedUserId = null;
+    const cleanedData = pickCustomerFields(req.body || {});
+    if (!cleanedData.name) {
+      throw { status: 400, message: 'Customer name is required' };
     }
 
     // Duplicate check
-    if (cleanedData.email && cleanedData.email.trim()) {
+    if (cleanedData.email && typeof cleanedData.email === 'string' && cleanedData.email.trim()) {
       const existing = await prisma.customer.findFirst({
         where: { email: { equals: cleanedData.email.trim(), mode: 'insensitive' } }
       });
@@ -95,10 +110,10 @@ export class CustomersController extends BaseController {
     }
 
     const customer = await prisma.customer.create({
-      data: cleanedData,
+      data: cleanedData as any,
       include: {
         assignedUser: {
-          select: { id: true, firstName: true, lastName: true }
+          select: SAFE_USER_SELECT
         }
       }
     });
@@ -117,18 +132,17 @@ export class CustomersController extends BaseController {
 
   update = this.handleRequest(async (req: Request) => {
     const ownershipFilter = await getOwnershipFilter(req, 'customers');
-    const existing = await prisma.customer.findUnique({ where: { id: req.params.id } });
-    if (!existing) throw { status: 404, message: 'Customer not found' };
-    if (ownershipFilter.assignedUserId && existing.assignedUserId !== ownershipFilter.assignedUserId) {
-      throw { status: 403, message: 'You do not have access to this customer' };
-    }
+    const existing = await findScopedOrThrow<any>(prisma.customer, req.params.id, ownershipFilter, 'Customer');
 
     const activeUser = (req as any).user;
-    const { id, ...data } = req.body;
-    const updateData: any = { ...data };
-    
-    if (updateData.assignedUserId === 'none' || updateData.assignedUserId === '') {
-      updateData.assignedUserId = null;
+    const updateData = pickCustomerFields(req.body || {});
+    if (
+      updateData.assignedUserId !== undefined &&
+      updateData.assignedUserId !== existing.assignedUserId &&
+      !isSuperRole(activeUser?.roles || []) &&
+      !(activeUser?.permissions || []).includes('customer.manage')
+    ) {
+      throw { status: 403, message: 'You do not have permission to reassign customers' };
     }
 
     const updated = await prisma.customer.update({
@@ -136,7 +150,7 @@ export class CustomersController extends BaseController {
       data: updateData,
       include: {
         assignedUser: {
-          select: { id: true, firstName: true, lastName: true }
+          select: SAFE_USER_SELECT
         }
       }
     });
@@ -155,14 +169,21 @@ export class CustomersController extends BaseController {
 
   delete = this.handleRequest(async (req: Request) => {
     const ownershipFilter = await getOwnershipFilter(req, 'customers');
-    const existing = await prisma.customer.findUnique({ where: { id: req.params.id } });
-    if (!existing) throw { status: 404, message: 'Customer not found' };
-    if (ownershipFilter.assignedUserId && existing.assignedUserId !== ownershipFilter.assignedUserId) {
-      throw { status: 403, message: 'You do not have access to this customer' };
-    }
+    await findScopedOrThrow(prisma.customer, req.params.id, ownershipFilter, 'Customer');
 
     const id = req.params.id;
     return await prisma.$transaction(async (tx) => {
+      const [invoiceCount, orderCount, quotationCount] = await Promise.all([
+        tx.invoice.count({ where: { customerId: id } }),
+        tx.order.count({ where: { customerId: id } }),
+        tx.quotation.count({ where: { customerId: id } }),
+      ]);
+      if (invoiceCount > 0 || orderCount > 0 || quotationCount > 0) {
+        throw {
+          status: 400,
+          message: 'Cannot delete customer with existing invoices, sales orders, or quotations.'
+        };
+      }
       await tx.todo.updateMany({ where: { customerId: id }, data: { customerId: null } });
       await tx.meeting.updateMany({ where: { customerId: id }, data: { customerId: null } });
       await tx.ticket.updateMany({ where: { customerId: id }, data: { customerId: null } });

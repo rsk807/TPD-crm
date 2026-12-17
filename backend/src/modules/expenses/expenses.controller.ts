@@ -47,13 +47,26 @@ export class ExpenseController extends BaseController {
 
   create = this.handleRequest(async (req: Request) => {
     const { amount, date, description, categoryId, status, paymentMethod, merchant, reference, receiptUrl } = req.body;
+    if (!categoryId || typeof categoryId !== 'string') {
+      throw { status: 400, message: 'Expense category is required' };
+    }
+    const validAmount = Number(amount);
+    if (!Number.isFinite(validAmount) || validAmount <= 0) {
+      throw { status: 400, message: 'Expense amount must be greater than zero' };
+    }
+    // Never allow self-approval via create; only 'draft' or 'pending' permitted
+    const requestedStatus = typeof status === 'string' ? status.toLowerCase().trim() : 'draft';
+    if (!['draft', 'pending'].includes(requestedStatus)) {
+      throw { status: 403, message: 'Expenses can only be created with draft or pending status' };
+    }
+
     return await prisma.expense.create({
       data: {
-        amount: parseFloat(amount),
+        amount: validAmount.toFixed(2),
         date: (date && date !== "") ? new Date(date) : new Date(),
         description,
         categoryId,
-        status: status || 'draft',
+        status: requestedStatus,
         paymentMethod,
         merchant,
         reference,
@@ -63,15 +76,36 @@ export class ExpenseController extends BaseController {
   });
 
   update = this.handleRequest(async (req: Request) => {
+    const existing = await prisma.expense.findUnique({ where: { id: req.params.id } });
+    if (!existing) throw { status: 404, message: 'Expense not found' };
+    if (existing.status === 'approved') {
+      throw { status: 400, message: 'Approved expenses cannot be edited' };
+    }
+
     const { amount, date, description, categoryId, status, paymentMethod, merchant, reference, receiptUrl } = req.body;
+    if (amount !== undefined) {
+      const parsedAmount = Number(amount);
+      if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) {
+        throw { status: 400, message: 'Expense amount must be greater than zero' };
+      }
+    }
+    let nextStatus: string | undefined;
+    if (status !== undefined) {
+      const s = String(status).toLowerCase().trim();
+      if (!['draft', 'pending'].includes(s)) {
+        throw { status: 403, message: 'Use approve/reject workflow endpoints to approve or reject expenses' };
+      }
+      nextStatus = s;
+    }
+
     return await prisma.expense.update({
       where: { id: req.params.id },
       data: {
-        amount: amount ? parseFloat(amount) : undefined,
+        amount: amount !== undefined ? Number(amount).toFixed(2) : undefined,
         date: (date && date !== "") ? new Date(date) : undefined,
         description,
         categoryId,
-        status,
+        status: nextStatus,
         paymentMethod,
         merchant,
         reference,
@@ -81,43 +115,49 @@ export class ExpenseController extends BaseController {
   });
 
   delete = this.handleRequest(async (req: Request) => {
+    const existing = await prisma.expense.findUnique({ where: { id: req.params.id } });
+    if (!existing) throw { status: 404, message: 'Expense not found' };
+    if (existing.status === 'approved') {
+      throw { status: 400, message: 'Approved expenses posted to the ledger cannot be deleted' };
+    }
     return await prisma.expense.delete({
       where: { id: req.params.id }
     });
   });
 
   approve = this.handleRequest(async (req: any) => {
+    const { Prisma } = await import('@prisma/client');
+    const { recordLedgerEntryTx } = await import('../../utils/ledger.js');
     return await prisma.$transaction(async (tx) => {
       const existing = await tx.expense.findUnique({ where: { id: req.params.id } });
-      if (!existing) throw new Error("Expense not found");
+      if (!existing) throw { status: 404, message: 'Expense not found' };
       if (existing.status === 'approved') return existing;
 
-      const expense = await tx.expense.update({
-        where: { id: req.params.id },
+      const updated = await tx.expense.updateMany({
+        where: { id: req.params.id, status: { not: 'approved' } },
         data: {
           status: 'approved',
           approvedBy: req.user?.id || null,
           approvalDate: new Date()
         }
       });
+      if (updated.count === 0) {
+        return await tx.expense.findUnique({ where: { id: req.params.id } });
+      }
 
-      // Create ledger entry upon approval
-      const lastEntry = await tx.ledgerEntry.findFirst({ orderBy: { date: 'desc' } });
-      const balance = (lastEntry?.balance || 0) - expense.amount;
+      const expense = await tx.expense.findUnique({ where: { id: req.params.id } });
+      if (!expense) throw { status: 404, message: 'Expense not found' };
 
-      await tx.ledgerEntry.create({
-        data: {
-          date: expense.date,
-          description: `Expense approved: ${expense.description || expense.merchant || 'No description'}`,
-          type: 'expense',
-          debit: expense.amount,
-          balance,
-          reference: expense.id
-        }
+      await recordLedgerEntryTx(tx, {
+        date: expense.date,
+        description: `Expense approved: ${expense.description || expense.merchant || 'No description'}`,
+        type: 'expense',
+        amount: expense.amount,
+        reference: expense.id,
       });
 
       return expense;
-    });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
   });
 
   reject = this.handleRequest(async (req: any) => {

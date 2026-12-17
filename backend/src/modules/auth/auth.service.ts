@@ -1,4 +1,5 @@
 import bcrypt from 'bcrypt';
+import crypto from 'node:crypto';
 import jwt from 'jsonwebtoken';
 import prisma from '../../prisma/index.js';
 import { config } from '../../config/index.js';
@@ -8,7 +9,6 @@ import { isSuperRole } from '../../permissions/index.js';
 export class AuthService {
   async login(email: string, password: string, ipAddress?: string) {
     const normalizedEmail = (email || '').toLowerCase().trim();
-    console.log(`[AuthService.DEBUG] Login attempt received for: "${normalizedEmail}" from IP: ${ipAddress || 'unknown'}`);
 
     const user = await prisma.user.findUnique({
       where: { email: normalizedEmail },
@@ -16,10 +16,9 @@ export class AuthService {
     });
 
     if (!user) {
-      console.warn(`[AuthService.DEBUG] Authentication failure: User not found for email "${normalizedEmail}" (UsernameNotFoundException)`);
       await auditLog(
         null,
-        normalizedEmail.includes('admin') ? 'ADMIN_LOGIN_FAILED' : 'LOGIN_FAILED',
+        'LOGIN_FAILED',
         'auth',
         {
           actor: 'ANONYMOUS',
@@ -34,10 +33,9 @@ export class AuthService {
       throw { status: 401, message: 'Invalid credentials' };
     }
 
-    const isAdminUser = (user.roles || []).some(r => ['super admin', 'admin'].includes(r.name.toLowerCase()));
+    const isAdminUser = (user.roles || []).some((r: { name: string }) => ['super admin', 'admin'].includes(r.name.toLowerCase()));
 
     if (user.isActive === false || user.deletedAt) {
-      console.warn(`[AuthService.DEBUG] Authentication failure: Account inactive or deleted for "${normalizedEmail}" (DisabledException)`);
       await auditLog(
         user.id,
         isAdminUser ? 'ADMIN_LOGIN_FAILED' : 'LOGIN_FAILED',
@@ -56,7 +54,6 @@ export class AuthService {
     }
 
     if (user.loginAccess === false || user.status === 'Inactive' || user.status === 'Locked') {
-      console.warn(`[AuthService.DEBUG] Authentication failure: Login access revoked for "${normalizedEmail}" (AccountLockedException)`);
       await auditLog(
         user.id,
         isAdminUser ? 'ADMIN_LOGIN_FAILED' : 'LOGIN_FAILED',
@@ -76,7 +73,6 @@ export class AuthService {
 
     const isMatch = await bcrypt.compare(password, user.password);
     if (!isMatch) {
-      console.warn(`[AuthService.DEBUG] Authentication failure: Invalid password provided for "${normalizedEmail}" (BadCredentialsException)`);
       await auditLog(
         user.id,
         isAdminUser ? 'ADMIN_LOGIN_FAILED' : 'LOGIN_FAILED',
@@ -94,12 +90,10 @@ export class AuthService {
       throw { status: 401, message: 'Invalid credentials' };
     }
 
-    console.log(`[AuthService.DEBUG] Authentication SUCCESS for: "${normalizedEmail}" (Roles: ${(user.roles || []).map(r => r.name).join(', ')})`);
-
     const token = jwt.sign(
-      { id: user.id, email: user.email, roles: user.roles.map(r => r.name) },
+      { id: user.id, email: user.email, roles: user.roles.map((r: { name: string }) => r.name) },
       config.jwt.secret,
-      { expiresIn: config.jwt.expiresIn as any }
+      { expiresIn: config.jwt.expiresIn as jwt.SignOptions['expiresIn'] }
     );
 
     // Update last login
@@ -231,35 +225,29 @@ export class AuthService {
 
   /**
    * Self-service password change with current password verification.
-   * STRICT SECURITY: Only Super Admin and Admin roles may change passwords.
    */
   async changePassword(userId: string, body: any, ipAddress?: string) {
     const user = await prisma.user.findUnique({
       where: { id: userId },
-      include: { roles: true }
+      include: { roles: true },
     });
 
-    if (!user || user.isActive === false || user.deletedAt) {
+    if (!user || user.isActive === false || user.deletedAt || user.loginAccess === false) {
       throw { status: 404, message: 'User not found or account is inactive' };
     }
 
-    // Role check: Only Super Admin and Admin can change passwords
-    const userRoles = (user.roles || []).map(r => r.name.toLowerCase());
-    const isSuperOrAdmin = userRoles.includes('super admin') || userRoles.includes('admin');
-
-    if (!isSuperOrAdmin) {
-      await auditLog(userId, 'PASSWORD_CHANGE_DENIED', 'auth', 'Unauthorized password change attempt blocked for non-admin user', ipAddress);
-      throw { status: 403, message: 'Password management is restricted to System Administrators.' };
-    }
-
-    const { currentPassword, newPassword } = body;
+    const { currentPassword, newPassword } = body || {};
 
     if (!currentPassword || typeof currentPassword !== 'string') {
       throw { status: 400, message: 'Current password is required.' };
     }
 
-    if (!newPassword || typeof newPassword !== 'string' || newPassword.length < 6) {
-      throw { status: 400, message: 'New password must be at least 6 characters long.' };
+    if (!newPassword || typeof newPassword !== 'string' || newPassword.length < 8) {
+      throw { status: 400, message: 'New password must be at least 8 characters long.' };
+    }
+
+    if (currentPassword === newPassword) {
+      throw { status: 400, message: 'New password must be different from your current password.' };
     }
 
     const isMatch = await bcrypt.compare(currentPassword, user.password);
@@ -315,29 +303,158 @@ export class AuthService {
       throw { status: 400, message: 'Avatar image exceeds the maximum allowed size of 5 MB.' };
     }
 
-    // Check Data URL header if present
-    if (avatarData.startsWith('data:')) {
-      const mimeMatch = avatarData.match(/^data:([a-zA-Z0-9\/+.-]+);base64,/);
-      if (mimeMatch) {
-        const mime = mimeMatch[1].toLowerCase();
-        const allowedMimes = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
-        
-        if (!allowedMimes.includes(mime)) {
-          if (mime.includes('svg')) {
-            throw { status: 400, message: 'SVG vector images are not allowed for profile avatars for security reasons.' };
-          }
-          if (mime.includes('gif')) {
-            throw { status: 400, message: 'Animated GIF images are not allowed. Please use JPG, PNG, or WebP.' };
-          }
-          throw { status: 400, message: `Unsupported image format (${mime}). Allowed formats: JPG, JPEG, PNG, WEBP.` };
+    const trimmed = avatarData.trim();
+
+    // Check Data URL header — require base64-encoded safe raster MIME types only
+    if (trimmed.toLowerCase().startsWith('data:')) {
+      const mimeMatch = trimmed.match(/^data:image\/(jpeg|jpg|png|webp);base64,[a-zA-Z0-9+/=\s]+$/i);
+      if (!mimeMatch) {
+        if (trimmed.toLowerCase().includes('svg')) {
+          throw { status: 400, message: 'SVG vector images are not allowed for profile avatars for security reasons.' };
         }
+        if (trimmed.toLowerCase().includes('gif')) {
+          throw { status: 400, message: 'Animated GIF images are not allowed. Please use JPG, PNG, or WebP.' };
+        }
+        throw { status: 400, message: 'Unsupported or malformed data URL. Allowed formats: base64 JPG, JPEG, PNG, WEBP.' };
       }
-    } else if (avatarData.startsWith('http://') || avatarData.startsWith('https://')) {
-      // Remote URL validation
-      const lower = avatarData.toLowerCase();
-      if (lower.endsWith('.svg') || lower.endsWith('.gif')) {
-        throw { status: 400, message: 'SVG and GIF image formats are not permitted. Allowed formats: JPG, JPEG, PNG, WEBP.' };
-      }
+      return;
     }
+
+    // Remote URL validation: only https:// (or http:// in dev) without SVG/GIF
+    let parsedUrl: URL;
+    try {
+      parsedUrl = new URL(trimmed);
+    } catch {
+      throw { status: 400, message: 'Invalid avatar URL format.' };
+    }
+
+    const allowedProtocols = process.env.NODE_ENV === 'production' ? ['https:'] : ['https:', 'http:'];
+    if (!allowedProtocols.includes(parsedUrl.protocol)) {
+      throw { status: 400, message: 'Unsupported avatar URL protocol. Use HTTPS or upload an image.' };
+    }
+
+    const pathname = parsedUrl.pathname.toLowerCase();
+    if (pathname.endsWith('.svg') || pathname.endsWith('.gif')) {
+      throw { status: 400, message: 'SVG and GIF image formats are not permitted. Allowed formats: JPG, JPEG, PNG, WEBP.' };
+    }
+  }
+
+  async getInvitationDetails(rawToken: string) {
+    const token = (rawToken || '').trim();
+    if (!token) throw { status: 400, message: 'Invitation token is required' };
+    const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+
+    const invitation = await prisma.userInvitation.findUnique({
+      where: { token: tokenHash },
+      select: {
+        id: true,
+        email: true,
+        name: true,
+        status: true,
+        expiresAt: true,
+        departmentId: true,
+        roleId: true,
+      },
+    });
+
+    if (!invitation || invitation.status !== 'Pending') {
+      throw { status: 404, message: 'Invitation not found or already used' };
+    }
+    if (invitation.expiresAt <= new Date()) {
+      throw { status: 410, message: 'This invitation has expired. Please request a new invitation.' };
+    }
+
+    return {
+      email: invitation.email,
+      name: invitation.name,
+      expiresAt: invitation.expiresAt,
+    };
+  }
+
+  async acceptInvitation(body: any, ipAddress?: string) {
+    const rawToken = typeof body?.token === 'string' ? body.token.trim() : '';
+    const password = typeof body?.password === 'string' ? body.password : '';
+    const firstNameInput = typeof body?.firstName === 'string' ? body.firstName.trim().slice(0, 50) : '';
+    const lastNameInput = typeof body?.lastName === 'string' ? body.lastName.trim().slice(0, 50) : '';
+
+    if (!rawToken) throw { status: 400, message: 'Invitation token is required' };
+    if (!password || password.length < 8) {
+      throw { status: 400, message: 'Password must be at least 8 characters long' };
+    }
+
+    const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
+    const hashedPassword = await bcrypt.hash(password, 10);
+
+    const createdUser = await prisma.$transaction(async (tx) => {
+      const invitation = await tx.userInvitation.findUnique({
+        where: { token: tokenHash },
+      });
+
+      if (!invitation || invitation.status !== 'Pending') {
+        throw { status: 404, message: 'Invitation is invalid or has already been accepted' };
+      }
+      if (invitation.expiresAt <= new Date()) {
+        throw { status: 410, message: 'Invitation has expired' };
+      }
+
+      const existing = await tx.user.findUnique({
+        where: { email: invitation.email.toLowerCase() },
+        select: { id: true, deletedAt: true },
+      });
+      if (existing && !existing.deletedAt) {
+        throw { status: 400, message: 'An active account already exists for this email' };
+      }
+
+      const nameParts = invitation.name.trim().split(/\s+/);
+      const firstName = firstNameInput || nameParts[0] || 'User';
+      const lastName = lastNameInput || nameParts.slice(1).join(' ') || '';
+
+      let roleConnect: { id: string }[] = [];
+      if (invitation.roleId) {
+        const role = await tx.role.findUnique({ where: { id: invitation.roleId }, select: { id: true } });
+        if (role) roleConnect = [{ id: role.id }];
+      }
+
+      const user = await tx.user.create({
+        data: {
+          email: invitation.email.toLowerCase(),
+          firstName,
+          lastName,
+          password: hashedPassword,
+          departmentId: invitation.departmentId || null,
+          isActive: true,
+          loginAccess: true,
+          status: 'Active',
+          roles: roleConnect.length ? { connect: roleConnect } : undefined,
+        },
+        select: {
+          id: true,
+          email: true,
+          firstName: true,
+          lastName: true,
+          roles: { select: { id: true, name: true } },
+        },
+      });
+
+      await tx.userInvitation.update({
+        where: { id: invitation.id },
+        data: { status: 'Accepted' },
+      });
+
+      return user;
+    });
+
+    await auditLog(
+      createdUser.id,
+      'INVITATION_ACCEPTED',
+      'auth',
+      `User ${createdUser.email} accepted invitation and activated account`,
+      ipAddress
+    );
+
+    return {
+      user: createdUser,
+      message: 'Account activated successfully. You may now log in.',
+    };
   }
 }

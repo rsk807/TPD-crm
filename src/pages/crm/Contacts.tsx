@@ -28,6 +28,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { usePermission } from "@/lib/AuthContext";
+import { downloadCsv } from "@/lib/spreadsheet";
 import { Input } from "@/components/ui/input";
 import { Card } from "@/components/ui/card";
 import { DataPagination } from "@/components/common/DataPagination";
@@ -79,7 +80,7 @@ type Contact = {
   jobTitle: string | null;
   department: string | null;
   customerId: string | null;
-  customer?: { id: string; name: string } | null;
+  customer?: { id: string; name: string; companyName?: string | null } | null;
   status: string;
   isPrimary: boolean;
   type: string;
@@ -427,25 +428,18 @@ export default function ContactsPage() {
       toast.error("No contacts to export");
       return;
     }
-    const headers = ["First Name", "Last Name", "Email", "Phone", "Designation", "Department", "Customer", "Status"];
+    const headers = ["First Name", "Last Name", "Email", "Phone", "Job Title", "Department", "Customer", "Status"];
     const rows = contacts.map(c => [
-      `"${(c.firstName || '').replace(/"/g, '""')}"`,
-      `"${(c.lastName || '').replace(/"/g, '""')}"`,
-      `"${(c.email || '').replace(/"/g, '""')}"`,
-      `"${(c.phone || '').replace(/"/g, '""')}"`,
-      `"${(c.designation || '').replace(/"/g, '""')}"`,
-      `"${(c.department || '').replace(/"/g, '""')}"`,
-      `"${(c.customer?.companyName || c.customer?.name || '').replace(/"/g, '""')}"`,
-      `"${(c.status || '').replace(/"/g, '""')}"`
+      c.firstName || '',
+      c.lastName || '',
+      c.email || '',
+      c.phone || '',
+      c.jobTitle || '',
+      c.department || '',
+      c.customer?.companyName || c.customer?.name || '',
+      c.status || ''
     ]);
-    const csvContent = "data:text/csv;charset=utf-8," + [headers.join(","), ...rows.map(e => e.join(","))].join("\n");
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
-    link.setAttribute("download", `contacts_${new Date().toISOString().split('T')[0]}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    downloadCsv(`contacts_${new Date().toISOString().split('T')[0]}.csv`, headers, rows);
     toast.success("Contacts exported successfully");
   };
 

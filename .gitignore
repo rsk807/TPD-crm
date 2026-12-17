@@ -9,4 +9,6 @@ local_postgres/
 __MACOSX/
 .env*
 !.env.example
+scripts/reset-postgres-password.*
+scripts/setup-postgres.ts
 

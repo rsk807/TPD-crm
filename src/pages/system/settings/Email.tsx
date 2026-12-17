@@ -32,7 +32,11 @@ export default function EmailSettings() {
     setSending(true);
     try {
       const response = await api.post('/system/email/test', { to: testEmail });
-      response.data?.sent ? toast.success('Test email sent') : toast.error(response.data?.reason || 'Email delivery failed');
+      if (response.data?.sent) {
+        toast.success('Test email sent');
+      } else {
+        toast.error(response.data?.reason || 'Email delivery failed');
+      }
       await refresh();
     } catch (error: any) {
       toast.error(error.message || 'Email delivery failed');

@@ -31,13 +31,11 @@ export const calculateLineTotal = (item: ProcurementItem): LineTotalResult => {
   const discountValue = Number(item.discountValue) || 0;
 
   const lineSubtotal = quantity * unitPrice;
-  
-  let discountAmount = 0;
-  if (item.discountType === 'Percentage') {
-    discountAmount = (lineSubtotal * discountValue) / 100;
-  } else {
-    discountAmount = discountValue;
-  }
+
+  const discountAmount =
+    item.discountType === 'Percentage'
+      ? (lineSubtotal * discountValue) / 100
+      : discountValue;
 
   const taxAmount = (lineSubtotal * taxPercent) / 100;
   const lineTotal = lineSubtotal + taxAmount - discountAmount;
@@ -69,12 +67,10 @@ export const calculateProcurementTotals = (
     lineDiscountAmount += result.discountAmount;
   });
 
-  let globalDiscountAmount = 0;
-  if (globalDiscountType === 'Percentage') {
-    globalDiscountAmount = (subtotal * globalDiscountValue) / 100;
-  } else {
-    globalDiscountAmount = globalDiscountValue;
-  }
+  const globalDiscountAmount =
+    globalDiscountType === 'Percentage'
+      ? (subtotal * globalDiscountValue) / 100
+      : globalDiscountValue;
 
   const totalDiscount = lineDiscountAmount + globalDiscountAmount;
   const totalAmount = subtotal + taxAmount - totalDiscount;

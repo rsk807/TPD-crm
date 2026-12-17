@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from "react";
-import * as XLSX from "xlsx";
+import { downloadCsv, downloadXlsxSheet, parseXlsxRows } from "@/lib/spreadsheet";
 import { 
   Plus, 
   Search, 
@@ -915,16 +915,7 @@ export function MarketingLeadsPage() {
       l.website || ""
     ]);
 
-    const csvContent = "data:text/csv;charset=utf-8," 
-      + [headers.join(","), ...rows.map(e => e.map(val => `"${String(val).replace(/"/g, '""')}"`).join(","))].join("\n");
-    
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
-    link.setAttribute("download", `marketing_leads_export_${new Date().toISOString().split('T')[0]}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    downloadCsv(`marketing_leads_export_${new Date().toISOString().split('T')[0]}.csv`, headers, rows);
     toast.success("CSV export downloaded successfully!");
   };
 
@@ -1443,31 +1434,27 @@ Industry Vertical: ${lead.industryVertical || "N/A"}`;
 
   const handleUploadedFile = (file: File) => {
     setUploadedFileName(file.name);
-    const isExcel = file.name.endsWith(".xlsx") || file.name.endsWith(".xls");
+    const lowerName = file.name.toLowerCase();
+    const isExcel = lowerName.endsWith(".xlsx") || lowerName.endsWith(".xls");
     if (isExcel) {
-      const reader = new FileReader();
-      reader.onload = async (event) => {
+      void (async () => {
         try {
-          const buffer = event.target?.result as ArrayBuffer;
-          const workbook = XLSX.read(buffer, { type: "array" });
-          const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
-          
-          const rawRows = XLSX.utils.sheet_to_json<any[]>(firstSheet, { header: 1, defval: "" });
+          const rawRows = await parseXlsxRows(file);
           if (rawRows.length === 0) {
             toast.error("Excel sheet cannot be loaded empty.");
             return;
           }
-          
-          const headers = rawRows[0].map((h: any) => String(h || "").trim()).filter(Boolean);
+
+          const headers = rawRows[0].map((h) => h.trim()).filter(Boolean);
           const rows: Record<string, string>[] = [];
-          
+
           for (let i = 1; i < rawRows.length; i++) {
             const values = rawRows[i];
             const rowObj: Record<string, string> = {};
-            headers.forEach((h: string, index: number) => {
-              rowObj[h] = values[index] !== undefined ? String(values[index]).trim() : "";
+            headers.forEach((h, index) => {
+              rowObj[h] = values[index] !== undefined ? values[index].trim() : "";
             });
-            const hasValue = Object.values(rowObj).some(v => v !== "");
+            const hasValue = Object.values(rowObj).some((v) => v !== "");
             if (hasValue) {
               rows.push(rowObj);
             }
@@ -1478,10 +1465,13 @@ Industry Vertical: ${lead.industryVertical || "N/A"}`;
           processParsedData(headers, rows);
         } catch (err) {
           console.error("Excel workbook imported parse failure", err);
-          toast.error("Format mismatch or corrupted file. Ensure it is a valid Excel workbook (.xlsx).");
+          toast.error(
+            err instanceof Error
+              ? err.message
+              : "Format mismatch or corrupted file. Ensure it is a valid Excel workbook (.xlsx)."
+          );
         }
-      };
-      reader.readAsArrayBuffer(file);
+      })();
     } else {
       const reader = new FileReader();
       reader.onload = (event) => {
@@ -1813,25 +1803,16 @@ Industry Vertical: ${lead.industryVertical || "N/A"}`;
       return;
     }
 
-    let csvContent = "Row Number,Lead Name,Company Name,Email,Validation Errors\n";
-    validationReport.invalidRows.forEach(inv => {
-      const row = [
-        inv.index,
-        `"${(inv.data?.name || '').replace(/"/g, '""')}"`,
-        `"${(inv.data?.company || '').replace(/"/g, '""')}"`,
-        `"${(inv.data?.email || '').replace(/"/g, '""')}"`,
-        `"${inv.errors.join('; ').replace(/"/g, '""')}"`
-      ];
-      csvContent += row.join(",") + "\n";
-    });
+    const headers = ["Row Number", "Lead Name", "Company Name", "Email", "Validation Errors"];
+    const errorRows = validationReport.invalidRows.map((inv) => [
+      inv.index,
+      inv.data?.name || "",
+      inv.data?.company || "",
+      inv.data?.email || "",
+      inv.errors.join("; "),
+    ]);
 
-    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(blob);
-    link.setAttribute("download", `lead_import_errors_${new Date().toISOString().split('T')[0]}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    downloadCsv(`lead_import_errors_${new Date().toISOString().split('T')[0]}.csv`, headers, errorRows);
     toast.success("Row error report downloaded successfully.");
   };
 
@@ -1934,37 +1915,43 @@ Industry Vertical: ${lead.industryVertical || "N/A"}`;
       return;
     }
 
-    let csvContent = "data:text/csv;charset=utf-8,";
-    csvContent += "Lead Name,Company Name,Email Address,Phone Number,Inbound Status,Inbound Source,Est Budget,Priority,Tags,Created Date,DPIIT Number,Industry Vertical,Alternate Contact Number,LinkedIn URL,Website\n";
+    const reportHeaders = [
+      "Lead Name",
+      "Company Name",
+      "Email Address",
+      "Phone Number",
+      "Inbound Status",
+      "Inbound Source",
+      "Est Budget",
+      "Priority",
+      "Tags",
+      "Created Date",
+      "DPIIT Number",
+      "Industry Vertical",
+      "Alternate Contact Number",
+      "LinkedIn URL",
+      "Website"
+    ];
 
-    filteredLeads.forEach(l => {
-      const row = [
-        `"${l.name.replace(/"/g, '""')}"`,
-        `"${l.company.replace(/"/g, '""')}"`,
-        `"${l.email.replace(/"/g, '""')}"`,
-        `"${(l.phone || '').replace(/"/g, '""')}"`,
-        l.status,
-        `"${l.source.replace(/"/g, '""')}"`,
-        l.budget,
-        l.priority,
-        `"${l.tags.join(', ')}"`,
-        new Date(l.createdAt).toLocaleDateString(),
-        `"${(l.dpiitNumber || '').replace(/"/g, '""')}"`,
-        `"${(l.industryVertical || '').replace(/"/g, '""')}"`,
-        `"${(l.altPhone || '').replace(/"/g, '""')}"`,
-        `"${(l.linkedinUrl || '').replace(/"/g, '""')}"`,
-        `"${(l.website || '').replace(/"/g, '""')}"`
-      ].join(",");
-      csvContent += row + "\r\n";
-    });
+    const reportRows = filteredLeads.map((l) => [
+      l.name,
+      l.company,
+      l.email,
+      l.phone || "",
+      l.status,
+      l.source,
+      l.budget,
+      l.priority,
+      l.tags.join(", "),
+      new Date(l.createdAt).toLocaleDateString(),
+      l.dpiitNumber || "",
+      l.industryVertical || "",
+      l.altPhone || "",
+      l.linkedinUrl || "",
+      l.website || ""
+    ]);
 
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
-    link.setAttribute("download", `Inbound_Marketing_Leads_Report_${new Date().toISOString().split('T')[0]}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    downloadCsv(`Inbound_Marketing_Leads_Report_${new Date().toISOString().split('T')[0]}.csv`, reportHeaders, reportRows);
     toast.success("Database leads pool extracted successfully in standard CSV report.");
   };
 
@@ -2062,57 +2049,22 @@ Industry Vertical: ${lead.industryVertical || "N/A"}`;
     ];
 
     if (format === "xlsx") {
-      try {
-        // Generate REAL Excel workbook dynamically in the browser
-        const ws = XLSX.utils.aoa_to_sheet([headers, ...data]);
-        const wb = XLSX.utils.book_new();
-        XLSX.utils.book_append_sheet(wb, ws, "Leads Import Template");
-        
-        // Write standard workbook binaries to avoid carriage transmission corruptions
-        const wbout = XLSX.write(wb, { bookType: "xlsx", type: "array" });
-        const blob = new Blob([wbout], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
-        
-        const url = window.URL.createObjectURL(blob);
-        const link = document.createElement("a");
-        link.href = url;
-        link.setAttribute("download", "TPD_CRM-leads-template.xlsx");
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-        window.URL.revokeObjectURL(url);
-        toast.success("Leads Excel template downloaded successfully.");
-      } catch (err: any) {
-        console.error("XLSX export failed", err);
-        toast.error("Excel generation failed, downloading CSV fallback instead.");
-        downloadTemplate("csv");
-      }
-    } else {
-      // Dynamic clean CSV generation client-side to ensure zero corruption
-      try {
-        const formatCell = (val: any) => {
-          if (val === null || val === undefined) return '""';
-          const str = String(val);
-          if (str.includes(',') || str.includes('"') || str.includes('\n') || str.includes('\r')) {
-            return `"${str.replace(/"/g, '""')}"`;
-          }
-          return str;
-        };
-        const lines = [headers.map(formatCell).join(",")];
-        for (const row of data) {
-          lines.push(row.map(formatCell).join(","));
+      void (async () => {
+        try {
+          await downloadXlsxSheet("TPD_CRM-leads-template.xlsx", "Leads Import Template", [headers, ...data]);
+          toast.success("Leads Excel template downloaded successfully.");
+        } catch (err) {
+          console.error("XLSX export failed", err);
+          toast.error("Excel generation failed, downloading CSV fallback instead.");
+          downloadCsv("TPD_CRM-leads-template.csv", headers, data);
         }
-        const csvContent = "\uFEFF" + lines.join("\n"); // Include BOM for proper UTF-8 handling in Excel
-        const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
-        const url = window.URL.createObjectURL(blob);
-        const link = document.createElement("a");
-        link.href = url;
-        link.setAttribute("download", "TPD_CRM-leads-template.csv");
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-        window.URL.revokeObjectURL(url);
+      })();
+    } else {
+      try {
+        downloadCsv("TPD_CRM-leads-template.csv", headers, data);
         toast.success("Leads CSV template downloaded successfully.");
       } catch (err) {
+        console.error("CSV export failed", err);
         toast.error("Failed to generate CSV template.");
       }
     }
@@ -3451,7 +3403,7 @@ Industry Vertical: ${lead.industryVertical || "N/A"}`;
                       <input 
                         ref={fileInputRef}
                         type="file" 
-                        accept=".csv,.txt"
+                        accept=".csv,.txt,.xlsx"
                         onChange={handleFileInputChange}
                         className="hidden" 
                       />
@@ -3459,8 +3411,8 @@ Industry Vertical: ${lead.industryVertical || "N/A"}`;
                         <UploadCloud className="h-5 w-5" />
                       </div>
                       <div>
-                        <p className="text-xs md:text-sm font-bold text-slate-700 dark:text-slate-200">Drag & Drop spreadsheet CSV here, or <span className="text-indigo-600">click to browse files</span></p>
-                        <p className="text-[10px] text-slate-400 mt-1">Accepts raw standard comma-separated text sheets (.csv, .txt files)</p>
+                        <p className="text-xs md:text-sm font-bold text-slate-700 dark:text-slate-200">Drag & Drop spreadsheet CSV/XLSX here, or <span className="text-indigo-600">click to browse files</span></p>
+                        <p className="text-[10px] text-slate-400 mt-1">Accepts comma-separated (.csv, .txt) and Excel (.xlsx) sheets</p>
                       </div>
                     </div>
 

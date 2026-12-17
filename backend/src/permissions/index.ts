@@ -28,17 +28,31 @@ export const PERMISSIONS: PermissionDef[] = [
   ...crud('user', 'crm', 'users', ['view', 'create', 'update', 'delete', 'manage']),
   ...crud('department', 'crm', 'departments', ['view', 'create', 'update', 'delete', 'manage']),
   ...crud('customer', 'crm', 'customers', ['view', 'create', 'update', 'delete', 'manage']),
+  { name: 'customer.view.all', module: 'crm', description: 'View all customers across team' },
+  { name: 'customer.view.assigned', module: 'crm', description: 'View only assigned customers' },
   ...crud('contact', 'crm', 'contacts', ['view', 'create', 'update', 'delete', 'manage']),
+  { name: 'contact.view.all', module: 'crm', description: 'View all contacts across team' },
+  { name: 'contact.view.assigned', module: 'crm', description: 'View only assigned contacts' },
+  ...crud('meeting', 'crm', 'meetings', ['view', 'create', 'update', 'manage']),
   ...crud('todo', 'crm', 'todos', ['view', 'create', 'update', 'delete', 'manage']),
+  { name: 'todo.view.all', module: 'crm', description: 'View all team tasks' },
+  { name: 'todo.view.assigned', module: 'crm', description: 'View only assigned or created tasks' },
   ...crud('todo-group', 'crm', 'todo groups', ['view', 'create', 'update', 'delete', 'manage']),
 
   // Sales
   { name: 'sales.dashboard.view', module: 'sales', description: 'View the sales dashboard' },
   ...crud('lead', 'sales', 'leads', ['view', 'create', 'update', 'delete', 'manage', 'assign']),
+  { name: 'lead.view.all', module: 'sales', description: 'View all leads across team' },
+  { name: 'lead.view.assigned', module: 'sales', description: 'View only assigned leads' },
+  { name: 'lead.view.created', module: 'sales', description: 'View leads created by self' },
+  { name: 'lead.assign.all', module: 'sales', description: 'Reassign any lead across team' },
   { name: 'lead.convert', module: 'sales', description: 'Convert a lead into a customer' },
   ...crud('quotation', 'sales', 'quotations', ['view', 'create', 'update', 'delete', 'manage']),
+  { name: 'quotation.view.all', module: 'sales', description: 'View all quotations across team' },
   ...crud('order', 'sales', 'sales orders', ['view', 'create', 'update', 'delete', 'manage']),
+  { name: 'order.view.all', module: 'sales', description: 'View all sales orders across team' },
   ...crud('invoice', 'sales', 'invoices', ['view', 'create', 'update', 'delete', 'manage']),
+  { name: 'invoice.view.all', module: 'sales', description: 'View all invoices across team' },
   ...crud('payment', 'sales', 'payments', ['view', 'create', 'update', 'delete', 'manage']),
 
   // Purchase
@@ -55,6 +69,8 @@ export const PERMISSIONS: PermissionDef[] = [
   // Support
   { name: 'support.dashboard.view', module: 'support', description: 'View the support dashboard' },
   ...crud('ticket', 'support', 'tickets', ['view', 'create', 'update', 'delete', 'manage', 'assign']),
+  { name: 'ticket.view.all', module: 'support', description: 'View all support tickets across team' },
+  { name: 'ticket.view.assigned', module: 'support', description: 'View only assigned support tickets' },
   { name: 'support_category.view', module: 'support', description: 'View support categories' },
   { name: 'support_category.manage', module: 'support', description: 'Manage support categories' },
 
@@ -150,6 +166,9 @@ export const ROLE_PRESETS: Record<string, { description: string; permissions: st
       'todo.create',
       'todo.update',
       'todo-group.view',
+      'meeting.view',
+      'meeting.create',
+      'meeting.update',
     ],
   },
   purchase: {
@@ -167,6 +186,7 @@ export const ROLE_PRESETS: Record<string, { description: string; permissions: st
       'todo.create',
       'todo.update',
       'todo-group.view',
+      'meeting.view',
     ],
   },
   finance: {
@@ -185,6 +205,7 @@ export const ROLE_PRESETS: Record<string, { description: string; permissions: st
       'todo.create',
       'todo.update',
       'todo-group.view',
+      'meeting.view',
     ],
   },
   support: {
@@ -199,11 +220,14 @@ export const ROLE_PRESETS: Record<string, { description: string; permissions: st
       'todo.create',
       'todo.update',
       'todo-group.view',
+      'meeting.view',
+      'meeting.create',
+      'meeting.update',
     ],
   },
   common_user: {
     description: 'Baseline access — own dashboard and own todos',
-    permissions: ['dashboard.view', 'todo.view', 'todo.create', 'todo.update', 'todo-group.view'],
+    permissions: ['dashboard.view', 'todo.view', 'todo.create', 'todo.update', 'todo-group.view', 'meeting.view'],
   },
 };
 
@@ -221,7 +245,15 @@ export const PROTECTED_ROLES = ['super admin', 'admin'];
 /** Roles only a Super Admin is allowed to hand out. */
 export const PRIVILEGED_ROLES = ['super admin', 'admin'];
 
+/** Exact role names that grant administrative (but below Super Admin) checks. */
+export const ADMIN_ROLES = ['super admin', 'superadmin', 'admin'];
+
 export const isSuperRole = (roleNames: Array<string | { name: string }> = []) =>
   roleNames
     .map(r => (typeof r === 'string' ? r : r?.name ?? ''))
-    .some(n => SUPER_ROLES.includes(n.toLowerCase()));
+    .some(n => SUPER_ROLES.includes(n.toLowerCase().trim()));
+
+export const isAdminRole = (roleNames: Array<string | { name: string }> = []) =>
+  roleNames
+    .map(r => (typeof r === 'string' ? r : r?.name ?? ''))
+    .some(n => ADMIN_ROLES.includes(n.toLowerCase().trim()));

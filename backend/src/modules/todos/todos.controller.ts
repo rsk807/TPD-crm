@@ -1,36 +1,59 @@
 import { Request, Response } from 'express';
 import prisma from '../../prisma/index.js';
 import { BaseController } from '../../controllers/base.controller.js';
-import { getScopedRecords } from '../../utils/auth-helper.js';
+import { getScopedRecords, SAFE_USER_SELECT, composeScopedWhere, findScopedOrThrow } from '../../utils/auth-helper.js';
 import { isSuperRole } from '../../permissions/index.js';
 import { emailService } from '../../services/email.service.js';
 import { syncLeadNextFollowUpAt } from '../leads/follow-ups.controller.js';
 
+const pickTodoFields = (body: Record<string, any>) => {
+  const out: Record<string, any> = {};
+  if (typeof body.title === 'string') out.title = body.title.trim();
+  if (typeof body.description === 'string' || body.description === null) out.description = body.description;
+  if (typeof body.status === 'string') out.status = body.status;
+  if (typeof body.priority === 'string') out.priority = body.priority;
+  if (body.dueDate !== undefined) {
+    if (!body.dueDate) {
+      out.dueDate = null;
+    } else {
+      const d = new Date(body.dueDate);
+      if (Number.isNaN(d.getTime())) throw { status: 400, message: 'Invalid dueDate' };
+      out.dueDate = d;
+    }
+  }
+  if (typeof body.groupId === 'string' || body.groupId === null) out.groupId = body.groupId || null;
+  if (typeof body.leadId === 'string' || body.leadId === null) out.leadId = body.leadId || null;
+  if (typeof body.customerId === 'string' || body.customerId === null) out.customerId = body.customerId || null;
+  return out;
+};
+
 export class TodosController extends BaseController {
   getAll = this.handleRequest(async (req: Request) => {
     const { status, priority, groupId, assigneeId, search } = req.query;
-    
+
     await prisma.todo.updateMany({
       where: { dueDate: { lt: new Date() }, progress: { lt: 100 }, status: { notIn: ['Completed', 'Cancelled', 'Overdue'] } },
       data: { status: 'Overdue' },
     });
     const user = (req as any).user;
     const todoScope = await getScopedRecords(user, 'todos');
-    const where: any = { ...todoScope };
-    if (status) where.status = status;
-    if (priority) where.priority = priority;
-    if (groupId) where.groupId = groupId;
-    if (!todoScope.assignees && assigneeId) {
-      where.assignees = {
-        some: { id: assigneeId as string }
-      };
+    const andClauses: any[] = [];
+    if (todoScope && Object.keys(todoScope).length > 0) andClauses.push(todoScope);
+    if (status) andClauses.push({ status });
+    if (priority) andClauses.push({ priority });
+    if (groupId) andClauses.push({ groupId });
+    if (!todoScope.OR && assigneeId) {
+      andClauses.push({ assignees: { some: { id: assigneeId as string } } });
     }
     if (search) {
-      where.OR = [
-        { title: { contains: search as string, mode: 'insensitive' } },
-        { description: { contains: search as string, mode: 'insensitive' } }
-      ];
+      andClauses.push({
+        OR: [
+          { title: { contains: search as string, mode: 'insensitive' } },
+          { description: { contains: search as string, mode: 'insensitive' } }
+        ]
+      });
     }
+    const where: any = andClauses.length > 0 ? { AND: andClauses } : {};
 
     return await prisma.todo.findMany({
       where,
@@ -40,12 +63,7 @@ export class TodosController extends BaseController {
           select: { id: true, title: true, companyName: true, contactPerson: true }
         },
         assignees: {
-          select: {
-            id: true,
-            firstName: true,
-            lastName: true,
-            email: true
-          }
+          select: SAFE_USER_SELECT,
         }
       },
       orderBy: { createdAt: 'desc' }
@@ -53,34 +71,51 @@ export class TodosController extends BaseController {
   });
 
   getById = this.handleRequest(async (req: Request) => {
-    return await prisma.todo.findUnique({
-      where: { id: req.params.id },
-      include: {
-        group: true,
-        lead: {
-          select: { id: true, title: true, companyName: true, contactPerson: true }
-        },
-        assignees: true,
-        followUp: true
+    const user = (req as any).user;
+    const todoScope = await getScopedRecords(user, 'todos');
+    return await findScopedOrThrow(
+      prisma.todo,
+      req.params.id,
+      todoScope,
+      'Todo',
+      {
+        include: {
+          group: true,
+          lead: {
+            select: { id: true, title: true, companyName: true, contactPerson: true }
+          },
+          assignees: { select: SAFE_USER_SELECT },
+          followUp: true
+        }
       }
-    });
+    );
   });
 
   create = this.handleRequest(async (req: Request) => {
-    const { id, assigneeIds, ...data } = req.body;
+    const { assigneeIds } = req.body || {};
+    const data = pickTodoFields(req.body || {});
+    if (!data.title) throw { status: 400, message: 'Todo title is required' };
     const creatorId = (req as any).user?.id;
     if (!creatorId) throw { status: 401, message: 'Unauthorized' };
-    const assignees = Array.isArray(assigneeIds) ? assigneeIds : [];
+    const assignees: string[] = Array.isArray(assigneeIds)
+      ? assigneeIds.filter((id): id is string => typeof id === 'string' && id.trim().length > 0)
+      : [];
     const todo = await prisma.todo.create({
       data: {
-        ...data,
+        title: data.title,
+        description: data.description,
+        priority: data.priority,
+        dueDate: data.dueDate,
+        groupId: data.groupId,
+        leadId: data.leadId,
+        customerId: data.customerId,
         creatorId,
         status: data.status || 'Pending',
-        assignees: assignees.length ? { connect: assignees.map((id: string) => ({ id })) } : undefined
+        assignees: assignees.length ? { connect: assignees.map((id) => ({ id })) } : undefined
       },
       include: {
         group: true,
-        assignees: true
+        assignees: { select: SAFE_USER_SELECT }
       }
     });
     if (assignees.length) await prisma.notification.createMany({ data: assignees.map((userId: string) => ({
@@ -93,30 +128,31 @@ export class TodosController extends BaseController {
   });
 
   update = this.handleRequest(async (req: Request) => {
-    const existing = await prisma.todo.findUnique({
-      where: { id: req.params.id },
-      include: { assignees: true }
-    });
-    if (!existing) throw { status: 404, message: 'Todo not found' };
-
     const activeUser = (req as any).user;
     if (!activeUser) throw { status: 401, message: 'Unauthorized' };
 
-    const isAssigned = existing.assignees.some(a => a.id === activeUser.id);
-    const hasAdminPerm = isSuperRole(activeUser.roles || []) || 
-      ((activeUser.permissions || []).some((p: string) => ['todo.update', 'todo.manage'].includes(p)));
+    const existing = await prisma.todo.findUnique({
+      where: { id: req.params.id },
+      include: { assignees: { select: { id: true } } }
+    });
+    if (!existing) throw { status: 404, message: 'Todo not found' };
 
-    if (!isAssigned && !hasAdminPerm) {
+    const isAssigned = existing.assignees.some(a => a.id === activeUser.id) || existing.creatorId === activeUser.id;
+    const isGlobalTodoAdmin = isSuperRole(activeUser.roles || []) ||
+      ((activeUser.permissions || []).includes('todo.manage'));
+
+    if (!isAssigned && !isGlobalTodoAdmin) {
       throw { status: 403, message: 'You do not have access to update this todo' };
     }
 
-    const { id, assigneeIds, progress, ...data } = req.body;
+    const { assigneeIds, progress } = req.body || {};
+    const data = pickTodoFields(req.body || {});
 
-    if (assigneeIds !== undefined && !hasAdminPerm) {
+    if (assigneeIds !== undefined && !isGlobalTodoAdmin) {
       const currentAssigneeIds = existing.assignees.map(a => a.id).sort();
-      const newAssigneeIds = [...assigneeIds].sort();
+      const newAssigneeIds = [...(Array.isArray(assigneeIds) ? assigneeIds : [])].sort();
       if (JSON.stringify(currentAssigneeIds) !== JSON.stringify(newAssigneeIds)) {
-        throw { status: 403, message: 'Reassigning todos requires administrative permissions' };
+        throw { status: 403, message: 'Reassigning todos requires todo management permissions' };
       }
     }
 
@@ -128,20 +164,24 @@ export class TodosController extends BaseController {
       : normalizedProgress > 0 ? 'In Progress'
       : data.status || existing.status || 'Pending';
 
+    const cleanAssignees: string[] | undefined = Array.isArray(assigneeIds)
+      ? assigneeIds.filter((id): id is string => typeof id === 'string' && id.trim().length > 0)
+      : undefined;
+
     const todo = await prisma.todo.update({
       where: { id: req.params.id },
       data: {
         ...data,
         progress: normalizedProgress,
         status,
-        assignees: (assigneeIds && hasAdminPerm) ? {
+        assignees: (cleanAssignees && isGlobalTodoAdmin) ? {
           set: [],
-          connect: assigneeIds.map((id: string) => ({ id }))
+          connect: cleanAssignees.map((id) => ({ id }))
         } : undefined
       },
       include: {
         group: true,
-        assignees: true
+        assignees: { select: SAFE_USER_SELECT }
       }
     });
 
@@ -219,6 +259,9 @@ export class TodosController extends BaseController {
   });
 
   delete = this.handleRequest(async (req: Request) => {
+    const user = (req as any).user;
+    const todoScope = await getScopedRecords(user, 'todos');
+    await findScopedOrThrow(prisma.todo, req.params.id, todoScope, 'Todo');
     return await prisma.todo.delete({
       where: { id: req.params.id }
     });

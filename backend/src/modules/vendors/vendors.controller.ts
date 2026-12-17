@@ -96,21 +96,40 @@ export class VendorsController extends BaseController {
 
   update = this.handleRequest(async (req: Request) => {
     const { id } = req.params;
-    const { id: _, ...data } = req.body;
+    const {
+      name, contactPerson, email, phone, website, taxNumber, currency,
+      paymentTerms, billingAddressLine1, billingAddressLine2, city, state, country, postcode, status
+    } = req.body || {};
+    const updateData: any = {};
+    if (name !== undefined) updateData.name = String(name).trim();
+    if (contactPerson !== undefined) updateData.contactPerson = contactPerson;
+    if (email !== undefined) updateData.email = email;
+    if (phone !== undefined) updateData.phone = phone;
+    if (website !== undefined) updateData.website = website;
+    if (taxNumber !== undefined) updateData.taxNumber = taxNumber;
+    if (currency !== undefined) updateData.currency = currency;
+    if (paymentTerms !== undefined) updateData.paymentTerms = Number(paymentTerms);
+    if (billingAddressLine1 !== undefined) updateData.billingAddressLine1 = billingAddressLine1;
+    if (billingAddressLine2 !== undefined) updateData.billingAddressLine2 = billingAddressLine2;
+    if (city !== undefined) updateData.city = city;
+    if (state !== undefined) updateData.state = state;
+    if (country !== undefined) updateData.country = country;
+    if (postcode !== undefined) updateData.postcode = postcode;
+    if (status !== undefined) updateData.status = status;
+
     const vendor = await prisma.vendor.update({
       where: { id },
-      data
+      data: updateData
     });
-    
-    // Log activity
+
     await prisma.activity.create({
       data: {
         type: 'Updated',
-        message: `Vendor details were updated.`,
+        message: 'Vendor details were updated.',
         vendorId: vendor.id
       }
     });
-    
+
     return vendor;
   });
 
@@ -147,12 +166,32 @@ export class VendorsController extends BaseController {
     }
 
     const results = await Promise.all(
-      vendors.map(async (v) => {
+      vendors.map(async (v: any) => {
         try {
+          if (!v?.name || typeof v.name !== 'string') {
+            return { error: 'Vendor name is required', data: v };
+          }
+          const cleanData = {
+            name: v.name.trim(),
+            contactPerson: v.contactPerson || null,
+            email: v.email || null,
+            phone: v.phone || null,
+            website: v.website || null,
+            taxNumber: v.taxNumber || null,
+            currency: v.currency || 'USD',
+            paymentTerms: v.paymentTerms !== undefined ? Number(v.paymentTerms) : 30,
+            billingAddressLine1: v.billingAddressLine1 || null,
+            billingAddressLine2: v.billingAddressLine2 || null,
+            city: v.city || null,
+            state: v.state || null,
+            country: v.country || null,
+            postcode: v.postcode || null,
+            status: v.status || 'Active',
+          };
           return await prisma.vendor.upsert({
-            where: { name: v.name },
-            update: v,
-            create: v
+            where: { name: cleanData.name },
+            update: cleanData,
+            create: cleanData
           });
         } catch (error) {
           return { error: (error as Error).message, data: v };

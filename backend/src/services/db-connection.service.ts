@@ -176,33 +176,43 @@ async function searchLocalPostgres(): Promise<string | null> {
 
   console.log(`🔍 Found local PostgreSQL listening on port ${openPort}. Testing credentials...`);
 
-  // Candidate users
-  const candidateUsers = [
-    process.env.PGUSER,
-    "postgres",
-    "crm_user",
-  ].filter(Boolean) as string[];
+  // Candidate users from environment variables and configured DATABASE_URL
+  const candidateUsers: string[] = [];
+  if (process.env.POSTGRES_USER) candidateUsers.push(process.env.POSTGRES_USER.trim());
+  if (process.env.PGUSER) candidateUsers.push(process.env.PGUSER.trim());
+  if (process.env.DB_USER) candidateUsers.push(process.env.DB_USER.trim());
+  if (process.env.DATABASE_URL) {
+    try {
+      const parsed = new URL(process.env.DATABASE_URL);
+      if (parsed.username) candidateUsers.push(decodeURIComponent(parsed.username));
+    } catch {}
+  }
+  candidateUsers.push("postgres");
+  const uniqueUsers = Array.from(new Set(candidateUsers.filter(Boolean)));
 
-  // Candidate passwords (common local dev passwords & env configs)
-  const candidatePasswords = [
-    process.env.LOCAL_PG_PASSWORD,
-    process.env.PGPASSWORD,
-    process.env.ADMIN_PASSWORD, // Often developers set same password as admin
-    "postgres",
-    "admin",
-    "admin123",
-    "root",
-    "password",
-    "123456",
-    "crm_pass",
-    "", // Blank password / trust auth
-  ].filter((p): p is string => p !== undefined);
+  // Candidate passwords from environment variables (no hardcoded passwords)
+  const candidatePasswords: string[] = [];
+  if (process.env.POSTGRES_PASSWORD !== undefined) candidatePasswords.push(process.env.POSTGRES_PASSWORD);
+  if (process.env.PGPASSWORD !== undefined) candidatePasswords.push(process.env.PGPASSWORD);
+  if (process.env.LOCAL_PG_PASSWORD !== undefined) candidatePasswords.push(process.env.LOCAL_PG_PASSWORD);
+  if (process.env.DB_PASSWORD !== undefined) candidatePasswords.push(process.env.DB_PASSWORD);
+  if (process.env.DATABASE_URL) {
+    try {
+      const parsed = new URL(process.env.DATABASE_URL);
+      if (parsed.password) candidatePasswords.push(decodeURIComponent(parsed.password));
+    } catch {}
+  }
+  // Also test blank password (trust auth / passwordless local install)
+  if (!candidatePasswords.includes("")) {
+    candidatePasswords.push("");
+  }
+  const uniquePasswords = Array.from(new Set(candidatePasswords));
 
   // 1. First, check if any credential connects directly to crm_db
-  for (const user of candidateUsers) {
-    for (const pass of candidatePasswords) {
+  for (const user of uniqueUsers) {
+    for (const pass of uniquePasswords) {
       const auth = pass ? `${encodeURIComponent(user)}:${encodeURIComponent(pass)}` : encodeURIComponent(user);
-      const testUrl = `postgresql://${auth}@localhost:${openPort}/crm_db`;
+      const testUrl = `postgresql://${auth}@localhost:${openPort}/crm_db?schema=public`;
       const test = await testPostgresConnection(testUrl, 2);
       if (test.ok) {
         console.log(`✅ Discovered existing 'crm_db' on local PostgreSQL (user: ${user}, port: ${openPort}).`);
@@ -212,10 +222,10 @@ async function searchLocalPostgres(): Promise<string | null> {
   }
 
   // 2. If crm_db does not exist yet, connect to standard default database 'postgres' to auto-create crm_db
-  for (const user of candidateUsers) {
-    for (const pass of candidatePasswords) {
+  for (const user of uniqueUsers) {
+    for (const pass of uniquePasswords) {
       const auth = pass ? `${encodeURIComponent(user)}:${encodeURIComponent(pass)}` : encodeURIComponent(user);
-      const defaultDbUrl = `postgresql://${auth}@localhost:${openPort}/postgres`;
+      const defaultDbUrl = `postgresql://${auth}@localhost:${openPort}/postgres?schema=public`;
       const test = await testPostgresConnection(defaultDbUrl, 2);
 
       if (test.ok) {
@@ -237,7 +247,7 @@ async function searchLocalPostgres(): Promise<string | null> {
           }
           await client.$disconnect();
 
-          const targetUrl = `postgresql://${auth}@localhost:${openPort}/crm_db`;
+          const targetUrl = `postgresql://${auth}@localhost:${openPort}/crm_db?schema=public`;
           return targetUrl;
         } catch (createErr: any) {
           await client.$disconnect().catch(() => {});
@@ -256,52 +266,42 @@ async function searchLocalPostgres(): Promise<string | null> {
  * automatically pushes Prisma schema and seeds roles, permissions, and app modules.
  */
 export async function ensureDatabaseSchema(dbUrl: string): Promise<boolean> {
+  // Production NEVER executes schema push or shell migration commands automatically on boot.
+  // Run `bunx prisma migrate deploy` explicitly during release deployment.
+  if (process.env.NODE_ENV === 'production') {
+    return false;
+  }
+
   const client = new PrismaClient({ datasources: { db: { url: dbUrl } } });
   try {
     await client.$connect();
-    // Check if the 'roles' table exists in the public schema
     const tableCheck: any[] = await client.$queryRawUnsafe(
       "SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'roles';"
     );
     await client.$disconnect();
 
     if (tableCheck && tableCheck.length > 0) {
-      // Schema is already present
       return false;
     }
 
-    console.log("📦 Target database is empty (no tables found). Synchronizing Prisma schema...");
+    if (process.env.AUTO_BOOTSTRAP_DB !== 'true') {
+      console.warn("⚠️  Target database appears empty. Run `bun run prisma:deploy` (and `bun run seed`) before starting.");
+      return false;
+    }
+
+    console.log("📦 Target database is empty. Applying Prisma migrations (prisma migrate deploy)...");
     const runner = typeof (process as any).isBun !== "undefined" || Boolean(process.versions.bun) ? "bunx" : "npx";
-    
-    const pushRes = spawnSync(runner, ["prisma", "db", "push", "--skip-generate", "--accept-data-loss"], {
+    const migrateRes = spawnSync(runner, ["prisma", "migrate", "deploy"], {
       env: { ...process.env, DATABASE_URL: dbUrl },
       stdio: "inherit",
-      shell: true,
+      shell: false,
     });
 
-    if (pushRes.status === 0) {
-      console.log("✅ Database schema synchronized successfully.");
-
-      // Automatically seed roles, permissions, and default system settings
-      console.log("🌱 Populating initial database seed data (roles, permissions, settings)...");
-      const jsRunner = typeof (process as any).isBun !== "undefined" || Boolean(process.versions.bun) ? "bun" : "node";
-      
-      spawnSync(jsRunner, ["backend/src/seed/seed.ts"], {
-        env: { ...process.env, DATABASE_URL: dbUrl },
-        stdio: "inherit",
-        shell: true,
-      });
-
-      spawnSync(jsRunner, ["backend/src/seed/seed-system.ts"], {
-        env: { ...process.env, DATABASE_URL: dbUrl },
-        stdio: "inherit",
-        shell: true,
-      });
-
-      console.log("✅ Initial seed data populated successfully.");
+    if (migrateRes.status === 0) {
+      console.log("✅ Prisma migrations deployed successfully.");
       return true;
     } else {
-      console.warn("⚠️  Prisma db push exited with code:", pushRes.status);
+      console.warn("⚠️  Prisma migrate deploy exited with code:", migrateRes.status);
     }
   } catch (err: any) {
     await client.$disconnect().catch(() => {});
@@ -310,16 +310,41 @@ export async function ensureDatabaseSchema(dbUrl: string): Promise<boolean> {
   return false;
 }
 
-/**
- * Resolves the database connection on server boot.
- * 1. Checks if configured DATABASE_URL is reachable (e.g. Docker container or customized .env).
- * 2. If not reachable, attempts to start Docker container if Docker is present.
- * 3. If Docker is not available or fails, searches for local PostgreSQL (default ports, services, common credentials).
- * 4. Auto-creates 'crm_db' and synchronizes schema/seed if missing.
- * 5. Returns verified working connection URL.
- */
 export async function resolveDatabaseConnection(): Promise<ConnectionResult> {
-  const configuredUrl = process.env.DATABASE_URL || "postgresql://crm_user:crm_pass@localhost:5432/crm_db";
+  const isProd = process.env.NODE_ENV === 'production';
+
+  if (isProd) {
+    const prodUrl = process.env.DATABASE_URL?.trim();
+    if (!prodUrl) {
+      throw new Error("CRITICAL: DATABASE_URL must be configured in production.");
+    }
+    const test = await testPostgresConnection(prodUrl, 2);
+    if (!test.ok) {
+      throw new Error(`CRITICAL: Failed to connect to production PostgreSQL database (${test.error || 'unreachable'}).`);
+    }
+    console.log("✅ Connected to production PostgreSQL database.");
+    return { url: prodUrl, source: "configured" };
+  }
+
+  const pgUser = process.env.POSTGRES_USER || process.env.PGUSER || "postgres";
+  const pgPass = process.env.POSTGRES_PASSWORD ?? process.env.PGPASSWORD ?? process.env.LOCAL_PG_PASSWORD ?? "";
+  const pgHost = process.env.POSTGRES_HOST || "127.0.0.1";
+  const pgPort = process.env.POSTGRES_PORT || "5432";
+  const pgDb = process.env.POSTGRES_DB || "crm_db";
+
+  let configuredUrl = process.env.DATABASE_URL;
+  if (!configuredUrl) {
+    const auth = pgPass ? `${encodeURIComponent(pgUser)}:${encodeURIComponent(pgPass)}` : encodeURIComponent(pgUser);
+    configuredUrl = `postgresql://${auth}@${pgHost}:${pgPort}/${pgDb}?schema=public`;
+  } else if (pgPass) {
+    try {
+      const parsed = new URL(configuredUrl);
+      if (!parsed.password) {
+        parsed.password = pgPass;
+        configuredUrl = parsed.toString();
+      }
+    } catch {}
+  }
 
   console.log("🔌 Checking database connection...");
 
@@ -333,7 +358,7 @@ export async function resolveDatabaseConnection(): Promise<ConnectionResult> {
 
   console.log(`⚠️  Configured database at ${configuredUrl.replace(/:[^:@]+@/, ":***@")} is not reachable.`);
 
-  // 2. Try starting Docker container if docker is installed
+  // 2. Try starting Docker container in local development if docker is installed
   const dockerStarted = await tryStartDockerPostgres();
   if (dockerStarted) {
     const testDocker = await testPostgresConnection(configuredUrl, 3);
@@ -344,20 +369,12 @@ export async function resolveDatabaseConnection(): Promise<ConnectionResult> {
     }
   }
 
-  // 3. Search for local PostgreSQL instance (for user or their friend without Docker)
+  // 3. Search for local PostgreSQL instance in development only
   console.log("🔍 Searching for local PostgreSQL installation on this machine...");
   const localUrl = await searchLocalPostgres();
 
   if (localUrl) {
-    console.log("=============================================================");
-    console.log("🚀 CONNECTED TO LOCAL POSTGRESQL INSTANCE");
-    console.log("=============================================================");
-    console.log(`  Database URL: ${localUrl.replace(/:[^:@]+@/, ":***@")}`);
-    console.log("=============================================================");
-
-    // Ensure schema and seeds are pushed
     const schemaPushed = await ensureDatabaseSchema(localUrl);
-
     return {
       url: localUrl,
       source: "local_postgres",
@@ -379,7 +396,7 @@ export async function resolveDatabaseConnection(): Promise<ConnectionResult> {
 ║ OPTION 2 — Using Local PostgreSQL (e.g. downloaded installer):               ║
 ║   1. Ensure your PostgreSQL service is running on port 5432.                 ║
 ║   2. If using a custom password, set it in .env:                             ║
-║      LOCAL_PG_PASSWORD="your_password"                                       ║
+║      POSTGRES_PASSWORD="your_password"                                       ║
 ║      DATABASE_URL="postgresql://postgres:your_password@localhost:5432/crm_db" ║
 ╚══════════════════════════════════════════════════════════════════════════════╝
 `);

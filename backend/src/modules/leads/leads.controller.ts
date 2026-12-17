@@ -1,14 +1,29 @@
 import { Request } from 'express';
 import { BaseController } from '../../controllers/base.controller.js';
 import prisma from '../../prisma/index.js';
-import { getOwnershipFilter, canAssignLead } from '../../utils/auth-helper.js';
+import {
+  getOwnershipFilter,
+  canAssignLead,
+  findScopedOrThrow,
+  composeScopedWhere,
+  isUnrestrictedScope,
+  SAFE_USER_SELECT,
+} from '../../utils/auth-helper.js';
 import { isSuperRole } from '../../permissions/index.js';
 import { emailService } from '../../services/email.service.js';
 import { auditLog } from '../../utils/audit.js';
 import { computeFollowUpDynamicStatus } from './follow-ups.controller.js';
 
+const CANONICAL_STAGES = ['New', 'Contacted', 'Qualified', 'Proposal', 'Negotiation', 'Won', 'Lost'] as const;
+
+const normalizeLeadStage = (stage?: string): string => {
+  const trimmed = (stage || 'New').trim();
+  if (trimmed === 'Proposal Sent') return 'Proposal';
+  return trimmed;
+};
+
 export class LeadsController extends BaseController {
-  private stages = ['New', 'Contacted', 'Qualified', 'Proposal Sent', 'Negotiation', 'Won', 'Lost'];
+  private stages: string[] = [...CANONICAL_STAGES];
   getAll = this.handleRequest(async (req: Request) => {
     const { status, pipelineStage, search, page = 1, limit = 10, industryVertical, city, state } = req.query;
     const skip = (Number(page) - 1) * Number(limit);
@@ -50,7 +65,7 @@ export class LeadsController extends BaseController {
       prisma.lead.findMany({
         where,
         include: {
-          assignedUser: true,
+          assignedUser: { select: SAFE_USER_SELECT },
           activities: true,
           followUps: {
             include: {
@@ -98,10 +113,29 @@ export class LeadsController extends BaseController {
 
   getById = this.handleRequest(async (req: Request) => {
     const ownershipFilter = await getOwnershipFilter(req, 'leads');
-    const item = await prisma.lead.findUnique({
-      where: { id: req.params.id },
+    const activeUser = (req as any).user;
+
+    const exists = await prisma.lead.findUnique({ where: { id: req.params.id }, select: { id: true } });
+    if (!exists) throw { status: 404, message: 'Lead not found' };
+
+    const scopedWhere = isUnrestrictedScope(ownershipFilter)
+      ? { id: req.params.id }
+      : {
+          AND: [
+            { id: req.params.id },
+            {
+              OR: [
+                ownershipFilter,
+                { followUps: { some: { assignedTo: activeUser?.id || 'none' } } },
+              ],
+            },
+          ],
+        };
+
+    const item = await prisma.lead.findFirst({
+      where: scopedWhere,
       include: {
-        assignedUser: true,
+        assignedUser: { select: SAFE_USER_SELECT },
         activities: { orderBy: { createdAt: 'desc' } },
         followUps: {
           include: {
@@ -113,13 +147,7 @@ export class LeadsController extends BaseController {
         }
       }
     });
-    if (!item) return null;
-    const activeUser = (req as any).user;
-    const isAssignedToLead = item.assignedUserId === activeUser?.id;
-    const isAssignedToFollowUp = item.followUps?.some((f: any) => f.assignedTo === activeUser?.id);
-    const hasGlobalAccess = isSuperRole(activeUser?.roles || []) || !ownershipFilter.assignedUserId;
-
-    if (!hasGlobalAccess && !isAssignedToLead && !isAssignedToFollowUp) {
+    if (!item) {
       throw { status: 403, message: 'You do not have access to this lead' };
     }
 
@@ -171,21 +199,33 @@ export class LeadsController extends BaseController {
     }
 
     const activeUser = (req as any).user;
-    let targetAssignee = assignedUserId || null;
+    let targetAssignee: string | null = (assignedUserId && assignedUserId !== 'unassigned' && assignedUserId !== 'none') ? String(assignedUserId) : null;
+    if (targetAssignee && targetAssignee !== activeUser?.id && !(await canAssignLead(activeUser))) {
+      throw { status: 403, message: 'You do not have permission to assign leads to other users' };
+    }
     if (!targetAssignee && activeUser && !isSuperRole(activeUser.roles || [])) {
       targetAssignee = activeUser.id;
     }
-    
+
+    const normalizedStage = normalizeLeadStage(pipelineStage);
+    if (!this.stages.includes(normalizedStage)) {
+      throw { status: 400, message: `Invalid lead stage: ${pipelineStage}` };
+    }
+    const parsedVal = value !== undefined && value !== '' && value !== null ? Number(value) : 0;
+    if (Number.isNaN(parsedVal) || parsedVal < 0) {
+      throw { status: 400, message: 'Lead value must be a non-negative number' };
+    }
+
     const lead = await prisma.lead.create({
       data: {
         title: finalTitle,
         companyName: finalCompanyName,
         contactPerson: finalContactPerson,
-        email,
-        phone,
+        email: email || null,
+        phone: phone || null,
         source: source || 'Direct Creation',
-        pipelineStage: pipelineStage || 'New',
-        value: value ? parseFloat(value) : 0,
+        pipelineStage: normalizedStage,
+        value: parsedVal,
         assignedUser: targetAssignee ? { connect: { id: targetAssignee } } : undefined,
         priority: priority || 'Medium',
         notes,
@@ -203,7 +243,7 @@ export class LeadsController extends BaseController {
         state: state || null,
         zipcode: zipcode || null
       },
-      include: { assignedUser: true },
+      include: { assignedUser: { select: SAFE_USER_SELECT } },
     });
 
     if (lead.assignedUser) {
@@ -216,19 +256,30 @@ export class LeadsController extends BaseController {
 
   update = this.handleRequest(async (req: Request) => {
     const ownershipFilter = await getOwnershipFilter(req, 'leads');
-    const existing = await prisma.lead.findUnique({ where: { id: req.params.id } });
-    if (!existing) throw { status: 404, message: 'Lead not found' };
-    if (ownershipFilter.assignedUserId && existing.assignedUserId !== ownershipFilter.assignedUserId) {
-      throw { status: 403, message: 'You do not have access to this lead' };
-    }
+    const existing = await findScopedOrThrow<any>(prisma.lead, req.params.id, ownershipFilter, 'Lead');
 
     const activeUser = (req as any).user;
-    const { 
-      title, companyName, contactPerson, email, phone, 
+    const {
+      title, companyName, contactPerson, email, phone,
       source, pipelineStage, value, assignedUserId, priority, notes, status,
       expectedCloseDate, tags, dpiitNumber, industryVertical, altPhone, linkedinUrl, website,
       companyUrl, address, city, state, zipcode
     } = req.body;
+
+    let normalizedStage: string | undefined;
+    if (pipelineStage !== undefined) {
+      normalizedStage = normalizeLeadStage(pipelineStage);
+      if (!this.stages.includes(normalizedStage)) {
+        throw { status: 400, message: `Invalid lead stage: ${pipelineStage}` };
+      }
+    }
+    let parsedVal: number | undefined;
+    if (value !== undefined && value !== '' && value !== null) {
+      parsedVal = Number(value);
+      if (Number.isNaN(parsedVal) || parsedVal < 0) {
+        throw { status: 400, message: 'Lead value must be a non-negative number' };
+      }
+    }
 
     let targetAssignedUserId = existing.assignedUserId;
     let assignmentChanged = false;
@@ -243,7 +294,7 @@ export class LeadsController extends BaseController {
         assignmentChanged = true;
       }
     }
-    
+
     const updated = await prisma.lead.update({
       where: { id: req.params.id },
       data: {
@@ -253,8 +304,8 @@ export class LeadsController extends BaseController {
         email,
         phone,
         source,
-        pipelineStage,
-        value: value ? parseFloat(value) : undefined,
+        pipelineStage: normalizedStage,
+        value: parsedVal,
         assignedUser: targetAssignedUserId !== undefined ? (targetAssignedUserId ? { connect: { id: targetAssignedUserId } } : { disconnect: true }) : undefined,
         priority,
         notes,
@@ -335,11 +386,7 @@ export class LeadsController extends BaseController {
 
   delete = this.handleRequest(async (req: Request) => {
     const ownershipFilter = await getOwnershipFilter(req, 'leads');
-    const existing = await prisma.lead.findUnique({ where: { id: req.params.id } });
-    if (!existing) throw { status: 404, message: 'Lead not found' };
-    if (ownershipFilter.assignedUserId && existing.assignedUserId !== ownershipFilter.assignedUserId) {
-      throw { status: 403, message: 'You do not have access to this lead' };
-    }
+    await findScopedOrThrow(prisma.lead, req.params.id, ownershipFilter, 'Lead');
 
     return await prisma.lead.delete({
       where: { id: req.params.id }
@@ -348,18 +395,15 @@ export class LeadsController extends BaseController {
 
   updateStage = this.handleRequest(async (req: Request) => {
     const ownershipFilter = await getOwnershipFilter(req, 'leads');
-    const existing = await prisma.lead.findUnique({ where: { id: req.params.id } });
-    if (!existing) throw { status: 404, message: 'Lead not found' };
-    if (ownershipFilter.assignedUserId && existing.assignedUserId !== ownershipFilter.assignedUserId) {
-      throw { status: 403, message: 'You do not have access to this lead' };
-    }
+    await findScopedOrThrow(prisma.lead, req.params.id, ownershipFilter, 'Lead');
 
     const { pipelineStage, sortOrder } = req.body;
-    if (!this.stages.includes(pipelineStage)) throw { status: 400, message: `Invalid lead stage: ${pipelineStage}` };
+    const normalizedStage = normalizeLeadStage(pipelineStage);
+    if (!this.stages.includes(normalizedStage)) throw { status: 400, message: `Invalid lead stage: ${pipelineStage}` };
     return await prisma.lead.update({
       where: { id: req.params.id },
-      data: { 
-        pipelineStage,
+      data: {
+        pipelineStage: normalizedStage,
         sortOrder: sortOrder !== undefined ? Number(sortOrder) : undefined
       }
     });
@@ -368,9 +412,7 @@ export class LeadsController extends BaseController {
   convert = this.handleRequest(async (req: Request) => {
     const actorId = (req as any).user?.id;
     const ownershipFilter = await getOwnershipFilter(req, 'leads');
-    const lead = await prisma.lead.findUnique({ where: { id: req.params.id } });
-    if (!lead) throw { status: 404, message: 'Lead not found' };
-    if (ownershipFilter.assignedUserId && lead.assignedUserId !== ownershipFilter.assignedUserId) throw { status: 403, message: 'You do not have access to this lead' };
+    const lead = await findScopedOrThrow<any>(prisma.lead, req.params.id, ownershipFilter, 'Lead');
     if (lead.customerId) throw { status: 409, message: 'Lead is already converted' };
 
     return prisma.$transaction(async tx => {
@@ -467,43 +509,48 @@ export class LeadsController extends BaseController {
     if (!Array.isArray(ids) || ids.length === 0) {
       throw { status: 400, message: 'No lead IDs provided' };
     }
-    const ownershipFilter = await getOwnershipFilter(req, 'leads');
-    const where: any = { 
-      id: { in: ids },
-      ...ownershipFilter
-    };
+    const cleanIds = ids.filter((id): id is string => typeof id === 'string' && id.trim().length > 0);
+    if (cleanIds.length === 0) throw { status: 400, message: 'No valid lead IDs provided' };
 
-    const targetAssignee = (assignedUserId === 'unassigned' || assignedUserId === 'none' || !assignedUserId) ? null : assignedUserId;
+    const ownershipFilter = await getOwnershipFilter(req, 'leads');
+    const where = composeScopedWhere(ownershipFilter, { id: { in: cleanIds } });
+    const accessibleLeads = await prisma.lead.findMany({ where, select: { id: true, title: true } });
+    const accessibleIds = accessibleLeads.map(l => l.id);
+
+    const targetAssignee = (assignedUserId === 'unassigned' || assignedUserId === 'none' || !assignedUserId) ? null : String(assignedUserId);
+
+    if (accessibleIds.length === 0) {
+      return { success: true, count: 0 };
+    }
 
     const result = await prisma.lead.updateMany({
-      where,
+      where: { id: { in: accessibleIds } },
       data: {
         assignedUserId: targetAssignee
       }
     });
 
-    if (ids.length > 0) {
-      const activityData = ids.map(id => ({
+    await prisma.crmActivity.createMany({
+      data: accessibleIds.map(id => ({
         actorId: activeUser?.id,
         leadId: id,
         type: 'LEAD_REASSIGNED',
         message: 'Bulk lead ownership assigned',
         metadata: { newAssignee: targetAssignee, assignedBy: activeUser?.id }
-      }));
-      await prisma.crmActivity.createMany({ data: activityData, skipDuplicates: true });
+      })),
+      skipDuplicates: true
+    });
 
-      if (targetAssignee && targetAssignee !== activeUser?.id && ids.length > 0) {
-        const assignedLeads = await prisma.lead.findMany({ where: { id: { in: ids } }, select: { id: true, title: true } });
-        await prisma.notification.createMany({
-          data: assignedLeads.map(l => ({
-            userId: targetAssignee,
-            title: 'Lead assigned',
-            message: l.title,
-            type: 'lead_assigned',
-            requestId: l.id
-          }))
-        });
-      }
+    if (targetAssignee && targetAssignee !== activeUser?.id) {
+      await prisma.notification.createMany({
+        data: accessibleLeads.map(l => ({
+          userId: targetAssignee,
+          title: 'Lead assigned',
+          message: l.title,
+          type: 'lead_assigned',
+          requestId: l.id
+        }))
+      });
     }
 
     return { success: true, count: result.count };
@@ -515,10 +562,7 @@ export class LeadsController extends BaseController {
       throw { status: 400, message: 'No lead IDs provided' };
     }
     const ownershipFilter = await getOwnershipFilter(req, 'leads');
-    const where: any = { 
-      id: { in: ids },
-      ...ownershipFilter
-    };
+    const where = composeScopedWhere(ownershipFilter, { id: { in: ids } });
 
     const result = await prisma.lead.deleteMany({
       where
@@ -532,16 +576,17 @@ export class LeadsController extends BaseController {
     if (!Array.isArray(ids) || ids.length === 0) {
       throw { status: 400, message: 'No lead IDs provided' };
     }
+    const normalizedStage = normalizeLeadStage(pipelineStage);
+    if (!this.stages.includes(normalizedStage)) {
+      throw { status: 400, message: `Invalid lead stage: ${pipelineStage}` };
+    }
     const ownershipFilter = await getOwnershipFilter(req, 'leads');
-    const where: any = { 
-      id: { in: ids },
-      ...ownershipFilter
-    };
+    const where = composeScopedWhere(ownershipFilter, { id: { in: ids } });
 
     const result = await prisma.lead.updateMany({
       where,
       data: {
-        pipelineStage
+        pipelineStage: normalizedStage
       }
     });
 
@@ -563,6 +608,9 @@ export class LeadsController extends BaseController {
     const errors: { row: number; data: any; errors: string[] }[] = [];
     const validLeads: any[] = [];
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+    const canAssign = await canAssignLead(activeUser);
+    const ownershipFilter = await getOwnershipFilter(req, 'leads');
 
     // Default target assignee if not admin and not explicitly set
     let defaultAssignee: string | null = null;
@@ -592,6 +640,7 @@ export class LeadsController extends BaseController {
       } else {
         const rawBudget = item.value !== undefined ? item.value : (item.budget !== undefined ? item.budget : 0);
         const parsedBudget = typeof rawBudget === 'string' ? parseFloat(rawBudget) : Number(rawBudget);
+        const normalizedStage = normalizeLeadStage(item.pipelineStage || 'New');
 
         validLeads.push({
           originalIndex: rowNum,
@@ -601,9 +650,9 @@ export class LeadsController extends BaseController {
           email: email || null,
           phone: phone || null,
           source: item.source?.trim() || 'Import Wizard',
-          pipelineStage: item.pipelineStage?.trim() || 'New',
-          value: isNaN(parsedBudget) ? 0 : parsedBudget,
-          assignedUserId: item.assignedUserId || null, // Preserve unassigned status (null)
+          pipelineStage: this.stages.includes(normalizedStage) ? normalizedStage : 'New',
+          value: isNaN(parsedBudget) || parsedBudget < 0 ? 0 : parsedBudget,
+          assignedUserId: canAssign ? (item.assignedUserId || defaultAssignee) : defaultAssignee,
           priority: item.priority?.trim() || 'Medium',
           notes: item.notes?.trim() || null,
           tags: Array.isArray(item.tags) ? item.tags : (item.tags ? String(item.tags).split(',').map((t: string) => t.trim()).filter(Boolean) : []),
@@ -658,14 +707,15 @@ export class LeadsController extends BaseController {
       };
     }
 
-    // Fetch existing leads for duplicate detection
+    // Fetch existing leads (track assignedUserId so unauthorized updates are prevented)
     const existingLeads = await prisma.lead.findMany({
       select: {
         id: true,
         email: true,
         phone: true,
         companyName: true,
-        contactPerson: true
+        contactPerson: true,
+        assignedUserId: true,
       }
     });
 
@@ -719,6 +769,16 @@ export class LeadsController extends BaseController {
           });
           continue;
         } else if (duplicateStrategy === 'update') {
+          const canUpdateMatch = isUnrestrictedScope(ownershipFilter) ||
+            (ownershipFilter.assignedUserId ? match.assignedUserId === ownershipFilter.assignedUserId : (match.assignedUserId === activeUser?.id || match.assignedUserId === null));
+          if (!canUpdateMatch) {
+            skipped.push({
+              row: lead.originalIndex,
+              data: lead,
+              reason: 'Matched existing lead outside your access scope'
+            });
+            continue;
+          }
           toUpdate.push({
             existingId: match.id,
             data: lead,
@@ -731,9 +791,9 @@ export class LeadsController extends BaseController {
       // If no match or duplicateStrategy is 'create', add to create list
       toCreate.push(lead);
       // Also register in existing maps so within-file duplicates are properly detected
-      if (emailKey) existingEmailMap.set(emailKey, { id: 'pending', email: lead.email, phone: lead.phone, companyName: lead.companyName, contactPerson: lead.contactPerson });
-      if (phoneKey) existingPhoneMap.set(phoneKey, { id: 'pending', email: lead.email, phone: lead.phone, companyName: lead.companyName, contactPerson: lead.contactPerson });
-      existingNameCompanyMap.set(compPersonKey, { id: 'pending', email: lead.email, phone: lead.phone, companyName: lead.companyName, contactPerson: lead.contactPerson });
+      if (emailKey) existingEmailMap.set(emailKey, { id: 'pending', email: lead.email, phone: lead.phone, companyName: lead.companyName, contactPerson: lead.contactPerson, assignedUserId: lead.assignedUserId || null });
+      if (phoneKey) existingPhoneMap.set(phoneKey, { id: 'pending', email: lead.email, phone: lead.phone, companyName: lead.companyName, contactPerson: lead.contactPerson, assignedUserId: lead.assignedUserId || null });
+      existingNameCompanyMap.set(compPersonKey, { id: 'pending', email: lead.email, phone: lead.phone, companyName: lead.companyName, contactPerson: lead.contactPerson, assignedUserId: lead.assignedUserId || null });
     }
 
     const CHUNK_SIZE = 500;
@@ -748,7 +808,7 @@ export class LeadsController extends BaseController {
           const { originalIndex, ...leadData } = item;
           const created = await tx.lead.create({
             data: leadData,
-            include: { assignedUser: true, activities: true }
+            include: { assignedUser: { select: SAFE_USER_SELECT }, activities: true }
           });
           createdItems.push(created);
 
@@ -780,7 +840,7 @@ export class LeadsController extends BaseController {
           const updated = await tx.lead.update({
             where: { id: u.existingId },
             data: leadData,
-            include: { assignedUser: true, activities: true }
+            include: { assignedUser: { select: SAFE_USER_SELECT }, activities: true }
           });
           updatedItems.push(updated);
 

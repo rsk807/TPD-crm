@@ -1,6 +1,7 @@
 import { Request } from 'express';
 import { BaseController } from '../../controllers/base.controller.js';
 import prisma from '../../prisma/index.js';
+import { decimalToNumber, toDecimal } from '../../utils/calculations.js';
 
 export class InventoryController extends BaseController {
   dashboard = this.handleRequest(async (req: Request) => {
@@ -105,7 +106,9 @@ export class InventoryController extends BaseController {
       include: { category: { select: { name: true } } }
     });
 
-    const totalStockValue = allItems.reduce((sum, item) => sum + (item.currentStock * item.costPrice), 0);
+    const totalStockValue = decimalToNumber(
+      allItems.reduce((sum, item) => sum.plus(toDecimal(item.costPrice, 0).mul(item.currentStock)), toDecimal(0))
+    );
 
     const topProducts = allItems
       .map(p => ({
@@ -113,16 +116,20 @@ export class InventoryController extends BaseController {
         name: p.name,
         sku: p.sku,
         stock: p.currentStock,
-        value: p.currentStock * p.costPrice,
+        value: decimalToNumber(toDecimal(p.costPrice, 0).mul(p.currentStock)),
         category: p.category?.name
       }))
       .sort((a, b) => b.value - a.value)
       .slice(0, 5);
-    
+
     const categories = await prisma.inventoryCategory.findMany();
     const categoryDistribution = categories.map(cat => ({
       name: cat.name,
-      value: allItems.filter(p => p.categoryId === cat.id).reduce((sum, p) => sum + (p.currentStock * p.costPrice), 0)
+      value: decimalToNumber(
+        allItems
+          .filter(p => p.categoryId === cat.id)
+          .reduce((sum, p) => sum.plus(toDecimal(p.costPrice, 0).mul(p.currentStock)), toDecimal(0))
+      )
     })).filter(c => c.value > 0);
 
     const recentMovements = recentMovementsRaw.map(m => ({
@@ -193,7 +200,9 @@ export class InventoryController extends BaseController {
           take: 50,
           include: {
             warehouse: true,
-            creator: true
+            creator: {
+              select: { id: true, email: true, firstName: true, lastName: true }
+            }
           }
         }
       }
@@ -202,65 +211,115 @@ export class InventoryController extends BaseController {
   });
 
   create = this.handleRequest(async (req: Request) => {
-    const { id, ...data } = req.body;
-    const userId = (req as any).user?.id;
+    const body = req.body || {};
+    const userId = (req as any).user?.id || null;
 
-    if (data.categoryId === '' || data.categoryId === 'none') data.categoryId = null;
-    if (data.warehouseId === '' || data.warehouseId === 'none') data.warehouseId = null;
-    if (data.vendorId === '' || data.vendorId === 'none') data.vendorId = null;
+    if (!body.sku || typeof body.sku !== 'string' || !body.name || typeof body.name !== 'string') {
+      throw { status: 400, message: 'Product SKU and name are required' };
+    }
+    const costPrice = body.costPrice !== undefined ? Number(body.costPrice) : 0;
+    const sellingPrice = body.sellingPrice !== undefined ? Number(body.sellingPrice) : 0;
+    const currentStock = body.currentStock !== undefined ? Math.floor(Number(body.currentStock)) : 0;
+    const minimumStock = body.minimumStock !== undefined ? Math.floor(Number(body.minimumStock)) : 10;
+    const reorderLevel = body.reorderLevel !== undefined ? Math.floor(Number(body.reorderLevel)) : 15;
 
-    if (!data.status) {
-      if (data.currentStock === 0) data.status = 'Out of Stock';
-      else if (data.currentStock <= (data.minimumStock || 10)) data.status = 'Low Stock';
-      else data.status = 'In Stock';
+    if (!Number.isFinite(costPrice) || costPrice < 0 || !Number.isFinite(sellingPrice) || sellingPrice < 0 || !Number.isFinite(currentStock) || currentStock < 0) {
+      throw { status: 400, message: 'Prices and stock quantities must be non-negative' };
     }
 
-    const item = await prisma.inventory.create({
-      data,
-      include: { warehouse: true, category: true }
-    });
+    const cleanId = (val: unknown) => (!val || val === 'none' ? null : String(val));
+    const status = body.status || (currentStock === 0 ? 'Out of Stock' : currentStock <= minimumStock ? 'Low Stock' : 'In Stock');
 
-    // Record initial movement if stock > 0
-    if (item.currentStock > 0) {
-      await prisma.stockMovement.create({
+    return await prisma.$transaction(async (tx) => {
+      const item = await tx.inventory.create({
         data: {
-          productId: item.id,
-          type: 'IN',
-          quantity: item.currentStock,
-          beforeStock: 0,
-          afterStock: item.currentStock,
-          warehouseId: item.warehouseId,
-          referenceType: 'MANUAL',
-          notes: 'Initial Stock Entry',
-          cost: item.costPrice,
-          createdBy: userId
-        }
+          sku: body.sku.trim(),
+          name: body.name.trim(),
+          description: body.description || null,
+          categoryId: cleanId(body.categoryId),
+          vendorId: cleanId(body.vendorId),
+          warehouseId: cleanId(body.warehouseId),
+          costPrice: costPrice.toFixed(2),
+          sellingPrice: sellingPrice.toFixed(2),
+          currentStock,
+          minimumStock,
+          reorderLevel,
+          unit: body.unit || 'pc',
+          status,
+          type: body.type || 'Product',
+          isTracked: body.isTracked !== undefined ? Boolean(body.isTracked) : true,
+          isActive: body.isActive !== undefined ? Boolean(body.isActive) : true,
+        },
+        include: { warehouse: true, category: true }
       });
-    }
-    
-    return item;
+
+      if (item.currentStock > 0) {
+        await tx.stockMovement.create({
+          data: {
+            productId: item.id,
+            type: 'IN',
+            quantity: item.currentStock,
+            beforeStock: 0,
+            afterStock: item.currentStock,
+            warehouseId: item.warehouseId,
+            referenceType: 'MANUAL',
+            notes: 'Initial Stock Entry',
+            cost: item.costPrice,
+            createdBy: userId
+          }
+        });
+      }
+
+      return item;
+    });
   });
 
   update = this.handleRequest(async (req: Request) => {
     const { id } = req.params;
-    const { id: _, ...data } = req.body;
+    const body = req.body || {};
+    const cleanId = (val: unknown) => (!val || val === 'none' ? null : String(val));
 
-    if (data.categoryId === '' || data.categoryId === 'none') data.categoryId = null;
-    if (data.warehouseId === '' || data.warehouseId === 'none') data.warehouseId = null;
-    if (data.vendorId === '' || data.vendorId === 'none') data.vendorId = null;
-    
-    if (data.currentStock !== undefined) {
-        if (data.currentStock === 0) data.status = 'Out of Stock';
-        else if (data.currentStock <= (data.minimumStock || 10)) data.status = 'Low Stock';
-        else data.status = 'In Stock';
+    const existing = await prisma.inventory.findUnique({ where: { id } });
+    if (!existing) throw { status: 404, message: 'Product not found' };
+
+    const data: Record<string, any> = {};
+    if (typeof body.sku === 'string') data.sku = body.sku.trim();
+    if (typeof body.name === 'string') data.name = body.name.trim();
+    if (body.description !== undefined) data.description = body.description;
+    if (body.categoryId !== undefined) data.categoryId = cleanId(body.categoryId);
+    if (body.warehouseId !== undefined) data.warehouseId = cleanId(body.warehouseId);
+    if (body.vendorId !== undefined) data.vendorId = cleanId(body.vendorId);
+    if (body.unit !== undefined) data.unit = body.unit;
+    if (body.type !== undefined) data.type = body.type;
+    if (body.isTracked !== undefined) data.isTracked = Boolean(body.isTracked);
+    if (body.isActive !== undefined) data.isActive = Boolean(body.isActive);
+    if (body.costPrice !== undefined) {
+      const n = Number(body.costPrice);
+      if (!Number.isFinite(n) || n < 0) throw { status: 400, message: 'costPrice must be non-negative' };
+      data.costPrice = n.toFixed(2);
+    }
+    if (body.sellingPrice !== undefined) {
+      const n = Number(body.sellingPrice);
+      if (!Number.isFinite(n) || n < 0) throw { status: 400, message: 'sellingPrice must be non-negative' };
+      data.sellingPrice = n.toFixed(2);
+    }
+    if (body.minimumStock !== undefined) data.minimumStock = Math.max(0, Math.floor(Number(body.minimumStock)));
+    if (body.reorderLevel !== undefined) data.reorderLevel = Math.max(0, Math.floor(Number(body.reorderLevel)));
+    if (body.currentStock !== undefined) {
+      const stock = Math.floor(Number(body.currentStock));
+      if (!Number.isFinite(stock) || stock < 0) throw { status: 400, message: 'Stock cannot be negative' };
+      data.currentStock = stock;
+      const minStock = data.minimumStock ?? existing.minimumStock;
+      data.status = stock === 0 ? 'Out of Stock' : stock <= minStock ? 'Low Stock' : 'In Stock';
+    } else if (body.status !== undefined) {
+      data.status = body.status;
     }
 
-    const item = await prisma.inventory.update({
+    return await prisma.inventory.update({
       where: { id },
       data,
       include: { warehouse: true, category: true }
     });
-    return item;
   });
 
   delete = this.handleRequest(async (req: Request) => {

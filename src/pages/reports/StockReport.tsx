@@ -43,6 +43,7 @@ import {
 } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import { api } from "@/lib/api";
+import { downloadCsv } from "@/lib/spreadsheet";
 import { toast } from "sonner";
 
 const COLORS = ["#3b82f6", "#10b981", "#f59e0b", "#ef4444", "#8b5cf6", "#ec4899", "#14b8a6"];
@@ -96,21 +97,15 @@ export default function StockReport() {
     const headers = ["SKU", "Product Name", "Warehouse", "Current Stock", "Cost Price", "Valuation", "Status"];
     const rows = reportData.inventory.map((item: any) => [
       item.sku,
-      `"${item.name.replace(/"/g, '""')}"`,
-      `"${item.warehouse?.name || 'Unassigned'}"`,
+      item.name,
+      item.warehouse?.name || 'Unassigned',
       item.currentStock,
       item.costPrice,
-      (item.currentStock * item.costPrice),
+      (Number(item.currentStock) * Number(item.costPrice)),
       item.status
     ]);
 
-    const csvContent = [headers.join(","), ...rows.map(r => r.join(","))].join("\n");
-    const blob = new Blob([csvContent], { type: "text/csv" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `stock_report_${new Date().toISOString().split('T')[0]}.csv`;
-    a.click();
+    downloadCsv(`stock_report_${new Date().toISOString().split('T')[0]}.csv`, headers, rows);
     toast.success("Stock report exported successfully");
   };
 

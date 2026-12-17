@@ -31,14 +31,32 @@ const layout = (heading: string, content: string) => `<!doctype html>
 <tr><td style="padding:18px 32px;background:#f8fafc;color:#64748b;font-size:12px">TPD_CRM · Technophiles Den</td></tr>
 </table></td></tr></table></body></html>`;
 
+const escapeHtml = (value: string): string =>
+  String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+
+const sanitizeHref = (url: string): string => {
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return escapeHtml(parsed.toString());
+    }
+  } catch {}
+  return '#';
+};
+
 export const emailTemplates = {
-  passwordResetApproval: (name: string, password: string): Template => ({ subject: 'Your TPD_CRM password reset was approved', html: layout('Password reset approved', `Hello ${name},<br><br>Your temporary password is <strong>${password}</strong>. Change it immediately after signing in.`) }),
-  passwordResetRejection: (name: string): Template => ({ subject: 'TPD_CRM password reset update', html: layout('Password reset rejected', `Hello ${name},<br><br>Your password reset request was not approved. Contact your administrator if you need help.`) }),
-  userInvitation: (name: string, link: string): Template => ({ subject: 'You are invited to TPD_CRM', html: layout('Welcome to TPD_CRM', `Hello ${name},<br><br>You have been invited to Technophiles Den CRM.<br><br><a href="${link}" style="display:inline-block;padding:12px 18px;background:#2563eb;color:#fff;text-decoration:none;border-radius:8px">Accept invitation</a>`) }),
-  taskAssignment: (task: string): Template => ({ subject: 'New TPD_CRM task assigned', html: layout('Task assignment', `A new task was assigned to you: <strong>${task}</strong>.`) }),
-  leadAssignment: (lead: string): Template => ({ subject: 'New TPD_CRM lead assigned', html: layout('Lead assignment', `A new lead was assigned to you: <strong>${lead}</strong>.`) }),
-  meetingReminder: (meeting: string, time: string): Template => ({ subject: 'TPD_CRM meeting reminder', html: layout('Meeting reminder', `<strong>${meeting}</strong> starts at ${time}.`) }),
-  callReminder: (call: string, time: string): Template => ({ subject: 'TPD_CRM call reminder', html: layout('Call reminder', `<strong>${call}</strong> starts at ${time}.`) }),
+  passwordResetApproval: (name: string, password: string): Template => ({ subject: 'Your TPD_CRM password reset was approved', html: layout('Password reset approved', `Hello ${escapeHtml(name)},<br><br>Your temporary password is <strong>${escapeHtml(password)}</strong>. Change it immediately after signing in.`) }),
+  passwordResetRejection: (name: string): Template => ({ subject: 'TPD_CRM password reset update', html: layout('Password reset rejected', `Hello ${escapeHtml(name)},<br><br>Your password reset request was not approved. Contact your administrator if you need help.`) }),
+  userInvitation: (name: string, link: string): Template => ({ subject: 'You are invited to TPD_CRM', html: layout('Welcome to TPD_CRM', `Hello ${escapeHtml(name)},<br><br>You have been invited to Technophiles Den CRM.<br><br><a href="${sanitizeHref(link)}" style="display:inline-block;padding:12px 18px;background:#2563eb;color:#fff;text-decoration:none;border-radius:8px">Accept invitation</a>`) }),
+  taskAssignment: (task: string): Template => ({ subject: 'New TPD_CRM task assigned', html: layout('Task assignment', `A new task was assigned to you: <strong>${escapeHtml(task)}</strong>.`) }),
+  leadAssignment: (lead: string): Template => ({ subject: 'New TPD_CRM lead assigned', html: layout('Lead assignment', `A new lead was assigned to you: <strong>${escapeHtml(lead)}</strong>.`) }),
+  meetingReminder: (meeting: string, time: string): Template => ({ subject: 'TPD_CRM meeting reminder', html: layout('Meeting reminder', `<strong>${escapeHtml(meeting)}</strong> starts at ${escapeHtml(time)}.`) }),
+  callReminder: (call: string, time: string): Template => ({ subject: 'TPD_CRM call reminder', html: layout('Call reminder', `<strong>${escapeHtml(call)}</strong> starts at ${escapeHtml(time)}.`) }),
   test: (): Template => ({ subject: 'TPD_CRM Resend test', html: layout('Email service test', 'Your Resend email service is configured correctly.') }),
 };
 

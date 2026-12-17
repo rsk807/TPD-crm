@@ -16,16 +16,32 @@ export const getCurrencies = async (req: Request, res: Response) => {
 
 export const createCurrency = async (req: Request, res: Response) => {
   try {
-    const data = req.body;
+    const { code, name, symbol, rate, isDefault, isActive } = req.body || {};
     const userId = (req as any).user?.id || null;
+    if (!code || !name || !symbol) {
+      return sendResponse(res, HttpStatus.BAD_REQUEST, 'Code, name, and symbol are required');
+    }
+    const numRate = rate !== undefined ? Number(rate) : 1;
+    if (!Number.isFinite(numRate) || numRate <= 0) {
+      return sendResponse(res, HttpStatus.BAD_REQUEST, 'Exchange rate must be greater than zero');
+    }
 
-    if (data.isDefault) {
+    if (isDefault) {
       await prisma.currency.updateMany({ where: { isDefault: true }, data: { isDefault: false } });
     }
 
-    const currency = await prisma.currency.create({ data });
+    const currency = await prisma.currency.create({
+      data: {
+        code: String(code).trim().toUpperCase(),
+        name: String(name).trim(),
+        symbol: String(symbol).trim(),
+        rate: numRate.toFixed(6),
+        isDefault: Boolean(isDefault),
+        isActive: isActive !== undefined ? Boolean(isActive) : true,
+      }
+    });
     await auditLog(userId, 'CREATE_CURRENCY', 'SYSTEM', `Created currency ${currency.code}`);
-    
+
     return sendResponse(res, HttpStatus.CREATED, 'Currency created', currency);
   } catch (error: any) {
     return sendResponse(res, HttpStatus.INTERNAL_SERVER_ERROR, error.message);
@@ -35,8 +51,22 @@ export const createCurrency = async (req: Request, res: Response) => {
 export const updateCurrency = async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
-    const data = req.body;
+    const { code, name, symbol, rate, isDefault, isActive } = req.body || {};
     const userId = (req as any).user?.id || null;
+
+    const data: Record<string, any> = {};
+    if (code !== undefined) data.code = String(code).trim().toUpperCase();
+    if (name !== undefined) data.name = String(name).trim();
+    if (symbol !== undefined) data.symbol = String(symbol).trim();
+    if (rate !== undefined) {
+      const numRate = Number(rate);
+      if (!Number.isFinite(numRate) || numRate <= 0) {
+        return sendResponse(res, HttpStatus.BAD_REQUEST, 'Exchange rate must be greater than zero');
+      }
+      data.rate = numRate.toFixed(6);
+    }
+    if (isDefault !== undefined) data.isDefault = Boolean(isDefault);
+    if (isActive !== undefined) data.isActive = Boolean(isActive);
 
     if (data.isDefault) {
       await prisma.currency.updateMany({ where: { isDefault: true }, data: { isDefault: false } });
@@ -184,7 +214,25 @@ export const getNumberSeries = async (req: Request, res: Response) => {
 export const updateNumberSeries = async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
-    const data = req.body;
+    const { prefix, lastNumber, nextNumber, padding, isActive } = req.body || {};
+    const data: Record<string, any> = {};
+    if (typeof prefix === 'string') data.prefix = prefix.trim();
+    if (typeof isActive === 'boolean') data.isActive = isActive;
+    const rawNum = lastNumber !== undefined ? lastNumber : (nextNumber !== undefined ? Number(nextNumber) - 1 : undefined);
+    if (rawNum !== undefined) {
+      const parsed = Number(rawNum);
+      if (!Number.isInteger(parsed) || parsed < 0) {
+        return sendResponse(res, HttpStatus.BAD_REQUEST, 'lastNumber must be a non-negative integer');
+      }
+      data.lastNumber = parsed;
+    }
+    if (padding !== undefined) {
+      const parsedPad = Number(padding);
+      if (!Number.isInteger(parsedPad) || parsedPad < 1 || parsedPad > 12) {
+        return sendResponse(res, HttpStatus.BAD_REQUEST, 'padding must be between 1 and 12');
+      }
+      data.padding = parsedPad;
+    }
     const userId = (req as any).user?.id || null;
 
     const series = await prisma.numberSeries.update({ where: { id }, data });
@@ -196,9 +244,14 @@ export const updateNumberSeries = async (req: Request, res: Response) => {
   }
 };
 
+const ALLOWED_SERIES_KEYS = new Set(['rcp', 'invoice', 'quotation', 'order', 'ticket', 'purchase_order', 'goods_receipt', 'bill', 'po', 'lead']);
+
 export const getNextNumber = async (req: Request, res: Response) => {
   try {
-    const { key } = req.params;
+    const key = String(req.params.key || '').trim().toLowerCase();
+    if (!ALLOWED_SERIES_KEYS.has(key)) {
+      return sendResponse(res, HttpStatus.BAD_REQUEST, `Unsupported number series key: ${req.params.key}`);
+    }
     const formatted = await getAndIncrementNextNumber(key);
     return sendResponse(res, HttpStatus.OK, 'Next number fetched', formatted);
   } catch (error: any) {

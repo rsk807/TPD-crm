@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { healthController } from '../controllers/health.controller.js';
-import { authMiddleware } from '../middleware/auth.middleware.js';
+import { authMiddleware, requireSuperAdmin } from '../middleware/auth.middleware.js';
 import { auditMiddleware } from '../middleware/audit.middleware.js';
 
 const router = Router();
@@ -11,7 +11,7 @@ console.log('Initializing API Routes...');
 router.get('/health', healthController.getHealth);
 router.get('/health/live', healthController.getLiveness);
 router.get('/health/ready', healthController.getReadiness);
-router.get('/health/details', healthController.getDetails);
+router.get('/health/details', authMiddleware, requireSuperAdmin, healthController.getDetails);
 router.get('/status', healthController.getLiveness);
 router.get('/health-check', healthController.getHealth);
 

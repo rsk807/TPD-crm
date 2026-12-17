@@ -54,7 +54,7 @@ export function registerGlobalEntities(items: any[], type?: 'user' | 'role' | 'd
   if (!Array.isArray(items)) return;
   for (const item of items) {
     if (!item || !item.id) continue;
-    let label = '';
+    let label: string;
     if (type === 'user' || item.firstName || item.lastName || item.email) {
       label = formatUserFullName(item);
       if (item.avatar) {
@@ -395,7 +395,7 @@ export function sanitizeTimelineText(text: string | null | undefined): string {
   let str = String(text).replace(/\r\n/g, "\n").replace(/\r/g, "\n");
   str = str.replace(/\[object Object\]/g, "");
   str = str.replace(/\b(undefined|null|NaN)\b/g, "");
-  str = str.replace(/^[=\-]{3,}.*$/gm, "");
+  str = str.replace(/^[=-]{3,}.*$/gm, "");
   str = str.replace(/={3,}/g, "");
   str = str.replace(/-{3,}/g, "");
   return str.split("\n").map(l => l.trim()).filter(Boolean).join("\n").trim();
