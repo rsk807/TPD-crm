@@ -109,10 +109,14 @@ export default function SupportDashboard() {
     }
 
     try {
-      await api.put(`/support/tickets/${selectedTicketId}`, {
+      const res = await api.put(`/support/tickets/${selectedTicketId}`, {
         assignedUserId: assignmentData.userId,
         priority: assignmentData.priority
       });
+      if (!res.success) {
+        toast.error(res.message || "Failed to assign ticket");
+        return;
+      }
       toast.success("Ticket assigned successfully");
       setAssignModalOpen(false);
       fetchData();

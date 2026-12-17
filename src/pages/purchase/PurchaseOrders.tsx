@@ -107,7 +107,11 @@ export default function PurchaseOrdersPage() {
     if (!poToDelete) return;
     setDeleteLoading(true);
     try {
-      await api.delete(`/purchase/orders/${poToDelete.id}`);
+      const res = await api.delete(`/purchase/orders/${poToDelete.id}`);
+      if (!res.success) {
+        toast.error(res.message || "Failed to delete Purchase Order");
+        return;
+      }
       toast.success("Purchase Order deleted");
       setPoToDelete(null);
       fetchPOs();
@@ -120,7 +124,11 @@ export default function PurchaseOrdersPage() {
 
   const handleCreateBill = async (id: string) => {
     try {
-      await api.post(`/purchase/orders/${id}/create-bill`);
+      const res = await api.post(`/purchase/orders/${id}/create-bill`);
+      if (!res.success) {
+        toast.error(res.message || "Failed to create bill");
+        return;
+      }
       toast.success("Bill created successfully");
       fetchPOs();
     } catch {

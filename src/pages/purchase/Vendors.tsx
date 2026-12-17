@@ -155,7 +155,11 @@ export default function VendorsPage() {
     if (!vendorToArchive) return;
     setArchiveLoading(true);
     try {
-      await api.patch(`/vendors/${vendorToArchive.id}/archive`);
+      const res = await api.patch(`/vendors/${vendorToArchive.id}/archive`);
+      if (!res.success) {
+        toast.error(res.message || "Failed to archive vendor");
+        return;
+      }
       toast.success("Vendor archived successfully");
       setVendorToArchive(null);
       fetchData();

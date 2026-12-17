@@ -1330,7 +1330,11 @@ Industry Vertical: ${lead.industryVertical || "N/A"}`;
           : cleanConversionNote;
       }
 
-      await api.put(`/leads/${selectedLead.id}`, updatePayload);
+      const updateRes = await api.put(`/leads/${selectedLead.id}`, updatePayload);
+      if (!updateRes.success) {
+        toast.error(updateRes.message || "Failed to update lead before conversion.");
+        return;
+      }
 
       // 2. Convert existing lead to customer (links customer & updates status to 'Converted' / pipelineStage='Won')
       const response = await api.post(`/leads/${selectedLead.id}/convert`, {});

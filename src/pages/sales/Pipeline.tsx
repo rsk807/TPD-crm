@@ -200,7 +200,12 @@ export default function PipelinePage() {
     if (!lead) return;
 
     try {
-      await api.patch(`/leads/${leadId}/stage`, { pipelineStage: lead.pipelineStage, sortOrder: 0 });
+      const res = await api.patch(`/leads/${leadId}/stage`, { pipelineStage: lead.pipelineStage, sortOrder: 0 });
+      if (!res.success) {
+        toast.error(res.message || "Failed to sync stage");
+        fetchLeads();
+        return;
+      }
       toast.success("Stage updated");
     } catch {
       toast.error("Failed to sync stage");

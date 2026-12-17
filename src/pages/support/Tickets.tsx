@@ -152,7 +152,11 @@ export default function SupportTicketsPage() {
 
   const handleStatusChange = async (id: string, newStatus: string) => {
     try {
-      await api.patch(`/support/tickets/${id}/status`, { status: newStatus });
+      const res = await api.patch(`/support/tickets/${id}/status`, { status: newStatus });
+      if (!res.success) {
+        toast.error(res.message || "Failed to update ticket status");
+        return;
+      }
       toast.success(`Ticket marked as ${newStatus}`);
       fetchTickets();
     } catch {
@@ -163,7 +167,11 @@ export default function SupportTicketsPage() {
   const handleDelete = async (id: string) => {
     if (!confirm("Are you sure you want to delete this ticket?")) return;
     try {
-      await api.delete(`/support/tickets/${id}`);
+      const res = await api.delete(`/support/tickets/${id}`);
+      if (!res.success) {
+        toast.error(res.message || "Failed to delete ticket");
+        return;
+      }
       toast.success("Ticket deleted successfully");
       fetchTickets();
     } catch {
@@ -177,7 +185,11 @@ export default function SupportTicketsPage() {
       return;
     }
     try {
-      await api.patch(`/support/tickets/${selectedTicketId}/assign`, { assignedUserId: selectedAgentId });
+      const res = await api.patch(`/support/tickets/${selectedTicketId}/assign`, { assignedUserId: selectedAgentId });
+      if (!res.success) {
+        toast.error(res.message || "Failed to assign ticket");
+        return;
+      }
       toast.success("Ticket assigned successfully");
       setAssignModalOpen(false);
       fetchTickets();

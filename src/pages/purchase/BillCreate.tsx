@@ -220,7 +220,7 @@ export default function BillCreatePage() {
         }]);
     } catch (error: any) {
         console.error("Fetch PO error:", error);
-        toast.error(error.response?.data?.message || "Failed to load Purchase Order");
+        toast.error(error?.message || "Failed to load Purchase Order");
     } finally {
         setLoading(false);
     }
@@ -369,7 +369,7 @@ export default function BillCreatePage() {
       }
     } catch (error: any) {
       console.error("Submit Bill error:", error);
-      toast.error(error.response?.data?.message || "Failed to save Bill");
+      toast.error(error?.message || "Failed to save Bill");
     } finally {
       setLoading(false);
     }

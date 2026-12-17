@@ -122,7 +122,11 @@ export default function ProductsPage() {
     if (!productToDelete) return;
     setDeleteLoading(true);
     try {
-      await api.delete(`/inventory/products/${productToDelete.id}`);
+      const res = await api.delete(`/inventory/products/${productToDelete.id}`);
+      if (!res.success) {
+        toast.error(res.message || "Failed to delete product");
+        return;
+      }
       toast.success("Product deleted successfully");
       setProductToDelete(null);
       fetchData();

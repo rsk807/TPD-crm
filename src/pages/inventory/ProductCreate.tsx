@@ -100,10 +100,18 @@ export default function ProductCreatePage() {
     try {
       setSaving(true);
       if (isEdit) {
-        await api.put(`/inventory/products/${id}`, form);
+        const res = await api.put(`/inventory/products/${id}`, form);
+        if (!res.success) {
+          toast.error(res.message || "Failed to update product");
+          return;
+        }
         toast.success("Product updated successfully");
       } else {
-        await api.post("/inventory/products", form);
+        const res = await api.post("/inventory/products", form);
+        if (!res.success) {
+          toast.error(res.message || "Failed to create product");
+          return;
+        }
         toast.success("Product created successfully");
       }
       // Dispatch update events for reports

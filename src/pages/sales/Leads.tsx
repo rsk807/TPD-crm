@@ -532,10 +532,15 @@ export default function LeadsPage() {
     try {
       // Optimistic set is already done in DragOver/DragEnd local state
       // Now persist to DB
-      await api.patch(`/leads/${leadId}/stage`, {
+      const res = await api.patch(`/leads/${leadId}/stage`, {
         pipelineStage: newStage,
         sortOrder: newOrder
       });
+      if (!res.success) {
+        toast.error(res.message || "Failed to sync pipeline");
+        fetchLeads();
+        return;
+      }
       toast.success("Pipeline updated");
     } catch {
       toast.error("Failed to sync pipeline");

@@ -233,10 +233,18 @@ export default function PurchaseOrderCreatePage() {
       };
 
       if (isEdit) {
-        await api.put(`/purchase/orders/${id}`, payload);
+        const response = await api.put(`/purchase/orders/${id}`, payload);
+        if (!response.success) {
+          toast.error(response.message || "Failed to update Purchase Order");
+          return;
+        }
         toast.success("Purchase Order updated");
       } else {
         const response = await api.post("/purchase/orders", payload);
+        if (!response.success) {
+          toast.error(response.message || "Failed to create Purchase Order");
+          return;
+        }
         toast.success("Purchase Order created");
 
         if (response.data && response.data.id) {

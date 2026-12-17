@@ -83,7 +83,9 @@ export default function BillsPage() {
   const fetchSummary = async () => {
     try {
       const response = await api.get("/purchase/bills/summary");
-      setSummary(response.data);
+      if (response.success && response.data) {
+        setSummary(response.data);
+      }
     } catch (error) {
       console.error("Fetch summary error:", error);
     }
@@ -99,8 +101,14 @@ export default function BillsPage() {
       params.append("limit", pagination.limit.toString());
       
       const response = await api.get(`/purchase/bills?${params.toString()}`);
-      setBills(response.data.items);
-      setPagination(response.data.pagination);
+      if (response.success && response.data) {
+        setBills(response.data.items || []);
+        if (response.data.pagination) {
+          setPagination(response.data.pagination);
+        }
+      } else {
+        toast.error(response.message || "Failed to load bills");
+      }
     } catch (error) {
       console.error("Fetch bills error:", error);
       toast.error("Failed to load bills");
@@ -116,7 +124,11 @@ export default function BillsPage() {
         paymentMethod: "Bank Transfer", 
         paymentDate: new Date().toISOString()
       };
-      await api.post(`/purchase/bills/${bill.id}/payments`, paymentData);
+      const res = await api.post(`/purchase/bills/${bill.id}/payments`, paymentData);
+      if (!res.success) {
+        toast.error(res.message || "Failed to record payment");
+        return;
+      }
 
       // Notify Ledger and Dashboard
       window.dispatchEvent(new Event("ledger-updated"));
@@ -126,7 +138,7 @@ export default function BillsPage() {
       fetchBills();
       fetchSummary();
     } catch (error: any) {
-      toast.error(error.response?.data?.message || "Failed to record payment");
+      toast.error(error?.message || "Failed to record payment");
     }
   };
 
@@ -137,13 +149,17 @@ export default function BillsPage() {
     if (!billToVoid) return;
     setVoidLoading(true);
     try {
-      await api.post(`/purchase/bills/${billToVoid.id}/void`);
+      const res = await api.post(`/purchase/bills/${billToVoid.id}/void`);
+      if (!res.success) {
+        toast.error(res.message || "Failed to void bill");
+        return;
+      }
       toast.success("Bill marked as void");
       setBillToVoid(null);
       fetchBills();
       fetchSummary();
     } catch (error: any) {
-      toast.error(error.response?.data?.message || "Failed to void bill");
+      toast.error(error?.message || "Failed to void bill");
     } finally {
       setVoidLoading(false);
     }

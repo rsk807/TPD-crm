@@ -102,7 +102,11 @@ export default function ProductViewPage() {
   const executeDelete = async () => {
     setDeleteLoading(true);
     try {
-      await api.delete(`/inventory/products/${id}`);
+      const res = await api.delete(`/inventory/products/${id}`);
+      if (!res.success) {
+        toast.error(res.message || "Failed to delete product");
+        return;
+      }
       toast.success("Product deleted successfully");
       setIsDeleteOpen(false);
       navigate("/inventory/products");
@@ -119,7 +123,7 @@ export default function ProductViewPage() {
     try {
       setSaving(true);
       const res = await api.post("/inventory/adjust-stock", { ...movementForm, productId: id });
-      if (res.error) throw new Error(res.error);
+      if (!res.success) throw new Error(res.message || res.error || "Failed to record movement");
       
       toast.success("Stock movement recorded successfully");
       setIsMovementModalOpen(false);

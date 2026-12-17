@@ -61,7 +61,11 @@ export default function PurchaseOrderViewPage() {
 
   const handleStatusChange = async (status: string) => {
     try {
-      await api.put(`/purchase/orders/${id}`, { status });
+      const res = await api.put(`/purchase/orders/${id}`, { status });
+      if (!res.success) {
+        toast.error(res.message || "Failed to update status");
+        return;
+      }
       toast.success(`Status updated to ${status}`);
       
       // Dispatch events

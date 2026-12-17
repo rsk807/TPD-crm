@@ -86,7 +86,11 @@ export default function BillViewPage() {
               toast.error("Payment amount must be greater than zero");
               return;
           }
-          await api.post(`/purchase/bills/${id}/payments`, paymentData);
+          const res = await api.post(`/purchase/bills/${id}/payments`, paymentData);
+          if (!res.success) {
+              toast.error(res.message || "Failed to record payment");
+              return;
+          }
           toast.success("Payment recorded successfully");
           setPaymentDialogOpen(false);
           
@@ -98,7 +102,7 @@ export default function BillViewPage() {
           
           fetchBill();
       } catch (error: any) {
-          toast.error(error.response?.data?.message || "Failed to record payment");
+          toast.error(error?.message || "Failed to record payment");
       }
   };
 
@@ -113,12 +117,16 @@ export default function BillViewPage() {
   const executeVoid = async () => {
     setActionLoading(true);
     try {
-      await api.post(`/purchase/bills/${id}/void`);
+      const res = await api.post(`/purchase/bills/${id}/void`);
+      if (!res.success) {
+        toast.error(res.message || "Failed to void bill");
+        return;
+      }
       toast.success("Bill marked as void");
       setIsVoidOpen(false);
       fetchBill();
     } catch (error: any) {
-      toast.error(error.response?.data?.message || "Failed to void bill");
+      toast.error(error?.message || "Failed to void bill");
     } finally {
       setActionLoading(false);
     }
@@ -131,12 +139,16 @@ export default function BillViewPage() {
   const executeDelete = async () => {
     setActionLoading(true);
     try {
-      await api.delete(`/purchase/bills/${id}`);
+      const res = await api.delete(`/purchase/bills/${id}`);
+      if (!res.success) {
+        toast.error(res.message || "Failed to delete bill");
+        return;
+      }
       toast.success("Bill deleted successfully");
       setIsDeleteOpen(false);
       navigate("/purchase/bills");
     } catch (error: any) {
-      toast.error(error.response?.data?.message || "Failed to delete bill");
+      toast.error(error?.message || "Failed to delete bill");
     } finally {
       setActionLoading(false);
     }
