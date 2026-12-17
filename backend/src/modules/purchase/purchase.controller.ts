@@ -73,10 +73,10 @@ export class PurchaseController extends BaseController {
     ]);
 
     return {
-      spendMTD: spendMTD._sum.totalAmount || 0,
-      spendYTD: spendYTD._sum.totalAmount || 0,
+      spendMTD: decimalToNumber(spendMTD._sum.totalAmount),
+      spendYTD: decimalToNumber(spendYTD._sum.totalAmount),
       openPOs,
-      outstandingBills: outstandingBills._sum.balance || 0
+      outstandingBills: decimalToNumber(outstandingBills._sum.balance)
     };
   });
 
@@ -102,7 +102,7 @@ export class PurchaseController extends BaseController {
       
       return {
         month: format(monthDate, 'MMM'),
-        spend: monthData._sum.totalAmount || 0,
+        spend: decimalToNumber(monthData._sum.totalAmount),
         volume: monthData._count.id || 0
       };
     }));
@@ -165,7 +165,7 @@ export class PurchaseController extends BaseController {
         vendor: bill.vendorName,
         dueDate: bill.dueDate,
         days: diffDays,
-        amount: bill.balance,
+        amount: decimalToNumber(bill.balance),
         status: diffDays > 10 ? 'Critical' : 'Overdue'
       };
     });
@@ -187,7 +187,7 @@ export class PurchaseController extends BaseController {
       number: po.number,
       vendor: po.vendorName,
       date: po.issueDate,
-      amount: po.totalAmount,
+      amount: decimalToNumber(po.totalAmount),
       status: po.status
     }));
   });

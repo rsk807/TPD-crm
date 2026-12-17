@@ -2,6 +2,8 @@ import { Prisma } from '@prisma/client';
 import { BaseController } from '../../controllers/base.controller.js';
 import { AuthRequest } from '../../middleware/auth.middleware.js';
 import prisma from '../../prisma/index.js';
+import { assertPositiveDecimal } from '../../utils/calculations.js';
+import { parseSalesDate } from '../../utils/sales-helpers.js';
 
 const SAFE_RECEIPT_DATA_URL_RE = /^data:(image\/(png|jpeg|jpg|webp)|application\/pdf);base64,/i;
 const MAX_RECEIPT_LENGTH = 8 * 1024 * 1024; // ~6 MB decoded
@@ -32,10 +34,12 @@ export class ExpenseController extends BaseController {
     const where: Prisma.ExpenseWhereInput = {};
     if (status) where.status = String(status);
     if (categoryId) where.categoryId = String(categoryId);
-    if (startDate || endDate) {
+    const parsedStart = parseSalesDate(startDate, 'startDate');
+    const parsedEnd = parseSalesDate(endDate, 'endDate');
+    if (parsedStart || parsedEnd) {
       const dateFilter: Prisma.DateTimeFilter = {};
-      if (startDate) dateFilter.gte = new Date(startDate as string);
-      if (endDate) dateFilter.lte = new Date(endDate as string);
+      if (parsedStart) dateFilter.gte = parsedStart;
+      if (parsedEnd) dateFilter.lte = parsedEnd;
       where.date = dateFilter;
     }
 
@@ -74,10 +78,8 @@ export class ExpenseController extends BaseController {
     if (!categoryId || typeof categoryId !== 'string') {
       throw { status: 400, message: 'Expense category is required' };
     }
-    const validAmount = Number(amount);
-    if (!Number.isFinite(validAmount) || validAmount <= 0) {
-      throw { status: 400, message: 'Expense amount must be greater than zero' };
-    }
+    const validAmount = assertPositiveDecimal(amount, 'Expense amount');
+    const parsedDate = parseSalesDate(date, 'expense date') || new Date();
     const safeReceiptUrl = sanitizeReceiptUrl(receiptUrl);
     // Never allow self-approval via create; only 'draft' or 'pending' permitted
     const requestedStatus = typeof status === 'string' ? status.toLowerCase().trim() : 'draft';
@@ -87,8 +89,8 @@ export class ExpenseController extends BaseController {
 
     return await prisma.expense.create({
       data: {
-        amount: validAmount.toFixed(2),
-        date: (date && date !== "") ? new Date(date) : new Date(),
+        amount: validAmount,
+        date: parsedDate,
         description,
         categoryId,
         status: requestedStatus,
@@ -109,12 +111,8 @@ export class ExpenseController extends BaseController {
     }
 
     const { amount, date, description, categoryId, status, paymentMethod, merchant, reference, receiptUrl } = req.body;
-    if (amount !== undefined) {
-      const parsedAmount = Number(amount);
-      if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) {
-        throw { status: 400, message: 'Expense amount must be greater than zero' };
-      }
-    }
+    const validAmount = amount !== undefined ? assertPositiveDecimal(amount, 'Expense amount') : undefined;
+    const parsedDate = parseSalesDate(date, 'expense date');
     const safeReceiptUrl = sanitizeReceiptUrl(receiptUrl);
     let nextStatus: string | undefined;
     if (status !== undefined) {
@@ -128,8 +126,8 @@ export class ExpenseController extends BaseController {
     return await prisma.expense.update({
       where: { id },
       data: {
-        amount: amount !== undefined ? Number(amount).toFixed(2) : undefined,
-        date: (date && date !== "") ? new Date(date) : undefined,
+        amount: validAmount,
+        date: parsedDate,
         description,
         categoryId,
         status: nextStatus,

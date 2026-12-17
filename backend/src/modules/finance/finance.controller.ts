@@ -56,7 +56,7 @@ export class FinanceDashboardController extends BaseController {
       });
       monthlyTrend.push({
         month: d.toLocaleString('default', { month: 'short' }),
-        amount: agg._sum.amount || 0
+        amount: decimalToNumber(agg._sum.amount)
       });
     }
 
@@ -84,8 +84,8 @@ export class FinanceDashboardController extends BaseController {
     }).filter(c => c.amount > 0);
 
     return {
-      mtdExpenses: mtdExpensesAgg._sum.amount || 0,
-      ytdExpenses: ytdExpensesAgg._sum.amount || 0,
+      mtdExpenses: decimalToNumber(mtdExpensesAgg._sum.amount),
+      ytdExpenses: decimalToNumber(ytdExpensesAgg._sum.amount),
       pendingApprovals: pendingApprovalsCount,
       recentExpenses,
       monthlyTrend,

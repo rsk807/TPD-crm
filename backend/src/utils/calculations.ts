@@ -44,8 +44,11 @@ export function decimalToNumber(value: Prisma.Decimal | number | string | null |
 }
 
 export function assertPositiveDecimal(value: unknown, fieldName = 'Amount'): Prisma.Decimal {
-  const dec = toDecimal(value, NaN as unknown as number);
-  if (dec.isNaN() || !dec.isFinite() || dec.lte(0)) {
+  if (value === null || value === undefined || value === '') {
+    throw { status: 400, message: `${fieldName} must be a positive number` };
+  }
+  const dec = toDecimal(value, -1);
+  if (!dec.isFinite() || dec.lte(0)) {
     throw { status: 400, message: `${fieldName} must be a positive number` };
   }
   return roundMoney(dec);

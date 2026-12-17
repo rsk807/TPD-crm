@@ -9,6 +9,11 @@ import {
   roundMoney,
   toDecimal,
 } from '../../backend/src/utils/calculations.js';
+import {
+  calculateLineTotal as calculateClientLineTotal,
+  calculateProcurementTotals,
+  formatCurrency,
+} from '../../src/lib/procurement-calculations.js';
 
 describe('Decimal financial calculations & rounding precision', () => {
   test('eliminates binary float drift across arithmetic and line items', () => {
@@ -86,5 +91,34 @@ describe('Decimal financial calculations & rounding precision', () => {
 
     expect(assertNonNegativeDecimal(0, 'Balance').toFixed(2)).toBe('0.00');
     expect(() => assertNonNegativeDecimal('-0.01', 'Balance')).toThrow();
+  });
+
+  test('frontend procurement-calculations match backend Decimal HALF_UP rounding and string formatting', () => {
+    const clientLine = calculateClientLineTotal({
+      quantity: 1,
+      unitPrice: 19.99,
+      taxPercent: 15,
+      discountType: 'Fixed',
+      discountValue: 0,
+    });
+    expect(clientLine.lineSubtotal).toBe(19.99);
+    expect(clientLine.taxAmount).toBe(3);
+    expect(clientLine.lineTotal).toBe(22.99);
+
+    const clientTotals = calculateProcurementTotals(
+      [
+        { quantity: 3, unitPrice: 33.33, taxPercent: 18, discountType: 'Fixed', discountValue: 0 },
+        { quantity: 2, unitPrice: 14.5, taxPercent: 10, discountType: 'Percentage', discountValue: 10 },
+      ],
+      'Percentage',
+      5
+    );
+    expect(clientTotals.subtotal).toBe(128.99);
+    expect(clientTotals.taxAmount).toBe(20.9);
+    expect(clientTotals.discountAmount).toBe(9.35);
+    expect(clientTotals.totalAmount).toBe(140.54);
+
+    expect(formatCurrency('1234.50')).toBe('$1,234.50');
+    expect(formatCurrency(null)).toBe('$0.00');
   });
 });

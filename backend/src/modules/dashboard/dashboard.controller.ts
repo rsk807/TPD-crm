@@ -1,9 +1,11 @@
 import { Request } from 'express';
+import { Prisma } from '@prisma/client';
 import { BaseController } from '../../controllers/base.controller.js';
+import type { AuthRequest } from '../../middleware/auth.middleware.js';
 import prisma from '../../prisma/index.js';
 import { getUserPermissions, getOwnershipFilter } from '../../utils/auth-helper.js';
 import { isSuperRole } from '../../permissions/index.js';
-import { decimalToNumber, toDecimal } from '../../utils/calculations.js';
+import { decimalToNumber, roundMoney, toDecimal } from '../../utils/calculations.js';
 
 export class DashboardController extends BaseController {
   getStats = this.handleRequest(async (req: Request) => {
@@ -11,8 +13,8 @@ export class DashboardController extends BaseController {
     const now = new Date();
     const firstDayMonth = new Date(now.getFullYear(), now.getMonth(), 1);
     
-    const user = (req as any).user;
-    if (!user) throw new Error("Unauthorized");
+    const user = (req as AuthRequest).user;
+    if (!user) throw { status: 401, message: 'Unauthorized' };
 
     // Fetch user permissions
     const permissions = await getUserPermissions(user.id);
@@ -233,9 +235,9 @@ export class DashboardController extends BaseController {
     // Format leads by stage (normalize legacy 'Proposal Sent' -> 'Proposal')
     const stages = ['New', 'Contacted', 'Qualified', 'Proposal', 'Negotiation', 'Won', 'Lost'];
     const formattedLeadsByStage = stages.map(stage => {
-      const count = leadsByStage
-        .filter((l: any) => l.pipelineStage === stage || (stage === 'Proposal' && l.pipelineStage === 'Proposal Sent'))
-        .reduce((acc: number, l: any) => acc + (l._count || 0), 0);
+      const count = (leadsByStage as Array<{ pipelineStage: string; _count: number }>)
+        .filter((l) => l.pipelineStage === stage || (stage === 'Proposal' && l.pipelineStage === 'Proposal Sent'))
+        .reduce((acc: number, l) => acc + (l._count || 0), 0);
       return {
         stage,
         count,
@@ -245,12 +247,12 @@ export class DashboardController extends BaseController {
 
     // Real monthly revenue aggregation from paid and issued invoices
     const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-    const monthlyRevenueMap = new Map<string, number>();
+    const monthlyRevenueMap = new Map<string, Prisma.Decimal>();
 
     for (let i = 11; i >= 0; i--) {
       const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
       const key = `${monthNames[d.getMonth()]} ${d.getFullYear().toString().slice(-2)}`;
-      monthlyRevenueMap.set(key, 0);
+      monthlyRevenueMap.set(key, toDecimal(0));
     }
 
     if (hasInvoiceAccess && !onlyDashboard) {
@@ -265,15 +267,16 @@ export class DashboardController extends BaseController {
       yearInvoices.forEach(inv => {
         const d = new Date(inv.issueDate);
         const key = `${monthNames[d.getMonth()]} ${d.getFullYear().toString().slice(-2)}`;
-        if (monthlyRevenueMap.has(key)) {
-          monthlyRevenueMap.set(key, monthlyRevenueMap.get(key)! + decimalToNumber(inv.totalAmount));
+        const currentTotal = monthlyRevenueMap.get(key);
+        if (currentTotal !== undefined) {
+          monthlyRevenueMap.set(key, currentTotal.plus(toDecimal(inv.totalAmount, 0)));
         }
       });
     }
 
     const realRevenueData = Array.from(monthlyRevenueMap.entries()).map(([month, revenue]) => ({
       month,
-      revenue,
+      revenue: decimalToNumber(roundMoney(revenue)),
     }));
 
     const canViewAudit = isSuperRole(user.roles || []) || permissions.includes('audit.view');
@@ -313,10 +316,10 @@ export class DashboardController extends BaseController {
       },
       revenueChart: realRevenueData,
       leadsByStage: formattedLeadsByStage,
-      topCustomers: topCustomers.map((c: any) => ({
+      topCustomers: (topCustomers as Array<{ customerId: string; customerName: string | null; _sum?: { totalAmount?: Prisma.Decimal | null } }>).map((c) => ({
         name: c.customerName || 'Unknown',
         id: c.customerId,
-        revenue: c._sum?.totalAmount || 0
+        revenue: decimalToNumber(c._sum?.totalAmount)
       })),
       overdueInvoicesList: overdueInvoicesList,
       recentActivity: recentActivity.map(a => ({

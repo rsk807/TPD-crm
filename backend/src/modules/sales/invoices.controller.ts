@@ -82,28 +82,36 @@ export class InvoicesController extends BaseController {
       })
     });
 
-    const agingSummary = {
-      current: 0,
-      oneToThirty: 0,
-      thirtyToSixty: 0,
-      sixtyPlus: 0,
-      totalOverdue: 0
+    const agingDec = {
+      current: toDecimal(0),
+      oneToThirty: toDecimal(0),
+      thirtyToSixty: toDecimal(0),
+      sixtyPlus: toDecimal(0),
+      totalOverdue: toDecimal(0),
     };
 
     allUnpaid.forEach(inv => {
       const dueDate = new Date(inv.dueDate);
       const diffDays = Math.ceil((today.getTime() - dueDate.getTime()) / (1000 * 3600 * 24));
-      const bal = decimalToNumber(inv.balance);
+      const bal = toDecimal(inv.balance, 0);
 
       if (diffDays <= 0) {
-        agingSummary.current = decimalToNumber(roundMoney(agingSummary.current + bal));
+        agingDec.current = agingDec.current.plus(bal);
       } else {
-        agingSummary.totalOverdue = decimalToNumber(roundMoney(agingSummary.totalOverdue + bal));
-        if (diffDays <= 30) agingSummary.oneToThirty = decimalToNumber(roundMoney(agingSummary.oneToThirty + bal));
-        else if (diffDays <= 60) agingSummary.thirtyToSixty = decimalToNumber(roundMoney(agingSummary.thirtyToSixty + bal));
-        else agingSummary.sixtyPlus = decimalToNumber(roundMoney(agingSummary.sixtyPlus + bal));
+        agingDec.totalOverdue = agingDec.totalOverdue.plus(bal);
+        if (diffDays <= 30) agingDec.oneToThirty = agingDec.oneToThirty.plus(bal);
+        else if (diffDays <= 60) agingDec.thirtyToSixty = agingDec.thirtyToSixty.plus(bal);
+        else agingDec.sixtyPlus = agingDec.sixtyPlus.plus(bal);
       }
     });
+
+    const agingSummary = {
+      current: decimalToNumber(roundMoney(agingDec.current)),
+      oneToThirty: decimalToNumber(roundMoney(agingDec.oneToThirty)),
+      thirtyToSixty: decimalToNumber(roundMoney(agingDec.thirtyToSixty)),
+      sixtyPlus: decimalToNumber(roundMoney(agingDec.sixtyPlus)),
+      totalOverdue: decimalToNumber(roundMoney(agingDec.totalOverdue)),
+    };
 
     return {
       items,
