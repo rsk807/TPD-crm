@@ -1,16 +1,65 @@
 import { Request } from 'express';
 import { Prisma } from '@prisma/client';
 import { BaseController } from '../../controllers/base.controller.js';
+import type { AuthRequest } from '../../middleware/auth.middleware.js';
 import prisma from '../../prisma/index.js';
 import { auditLog } from '../../utils/audit.js';
 import { getAndIncrementNextNumber } from '../../utils/number-series.js';
-import { calculateTotals, calculateLineTotal, toDecimal, assertPositiveDecimal, assertNonNegativeDecimal } from '../../utils/calculations.js';
+import { calculateTotals, calculateLineTotal, toDecimal, assertPositiveDecimal, assertNonNegativeDecimal, LineItem } from '../../utils/calculations.js';
+
+interface PoItemInput {
+  productId?: string | null;
+  productName?: string | null;
+  description?: string | null;
+  quantity?: number | string | Prisma.Decimal;
+  unitPrice?: number | string | Prisma.Decimal;
+  taxPercent?: number | string | Prisma.Decimal;
+  discountType?: string;
+  discountValue?: number | string | Prisma.Decimal;
+}
+
+function toPoCalculationItems(items: PoItemInput[]): LineItem[] {
+  return items.map((item) => ({
+    quantity: item.quantity ?? 1,
+    unitPrice: item.unitPrice ?? 0,
+    taxPercent: item.taxPercent ?? 0,
+    discountType: item.discountType === 'Percentage' ? 'Percentage' : 'Fixed',
+    discountValue: item.discountValue ?? 0,
+  }));
+}
+
+function mapNormalizedPoItems(items: PoItemInput[]) {
+  return items.map((item) => {
+    const line = calculateLineTotal({
+      quantity: item.quantity ?? 1,
+      unitPrice: item.unitPrice ?? 0,
+      taxPercent: item.taxPercent ?? 0,
+      discountType: item.discountType === 'Percentage' ? 'Percentage' : 'Fixed',
+      discountValue: item.discountValue ?? 0,
+    });
+    const qty = assertPositiveDecimal(item.quantity, 'Item quantity');
+    const unitPrice = assertNonNegativeDecimal(item.unitPrice, 'Item unit price');
+    return {
+      productId: item.productId || null,
+      productName: item.productName || item.description || 'Product',
+      description: item.description || null,
+      quantity: qty,
+      unitPrice,
+      taxPercent: assertNonNegativeDecimal(item.taxPercent ?? 0, 'Tax percent'),
+      taxAmount: line.taxAmount,
+      discountType: item.discountType === 'Percentage' ? 'Percentage' : 'Fixed',
+      discountValue: assertNonNegativeDecimal(item.discountValue ?? 0, 'Item discount'),
+      discountAmount: line.discountAmount,
+      totalAmount: line.lineTotal,
+    };
+  });
+}
 
 export class PurchaseOrderController extends BaseController {
   getAllPOs = this.handleRequest(async (req: Request) => {
     const { status, search, vendorId } = req.query;
 
-    const where: any = {};
+    const where: Prisma.PurchaseOrderWhereInput = {};
     if (status && status !== 'All') {
       const statusStr = String(status);
       if (statusStr.includes(',')) {
@@ -67,7 +116,7 @@ export class PurchaseOrderController extends BaseController {
 
   createPO = this.handleRequest(async (req: Request) => {
     const body = req.body || {};
-    const userId = (req as any).user?.id || null;
+    const userId = (req as AuthRequest).user?.id || null;
     const { items, vendorId, vendorName, number, issueDate, expectedDelivery, deliveryDate, currency, discountType, discountValue, status, notes, terms } = body;
 
     if (!vendorId || typeof vendorId !== 'string') {
@@ -78,7 +127,7 @@ export class PurchaseOrderController extends BaseController {
     }
 
     const parsedDiscountType = discountType === 'Percentage' ? 'Percentage' : 'Fixed';
-    const computed = calculateTotals(items, parsedDiscountType, discountValue ?? 0);
+    const computed = calculateTotals(toPoCalculationItems(items as PoItemInput[]), parsedDiscountType, discountValue ?? 0);
 
     const parseOptionalDate = (val: unknown) => {
       if (!val) return null;
@@ -109,24 +158,7 @@ export class PurchaseOrderController extends BaseController {
           notes: typeof notes === 'string' ? notes : null,
           terms: typeof terms === 'string' ? terms : null,
           items: {
-            create: items.map((item: any) => {
-              const line = calculateLineTotal(item);
-              const qty = assertPositiveDecimal(item.quantity, 'Item quantity');
-              const unitPrice = assertNonNegativeDecimal(item.unitPrice, 'Item unit price');
-              return {
-                productId: item.productId || null,
-                productName: item.productName || item.description || 'Product',
-                description: item.description || null,
-                quantity: qty,
-                unitPrice,
-                taxPercent: assertNonNegativeDecimal(item.taxPercent ?? 0, 'Tax percent'),
-                taxAmount: line.taxAmount,
-                discountType: item.discountType === 'Percentage' ? 'Percentage' : 'Fixed',
-                discountValue: assertNonNegativeDecimal(item.discountValue ?? 0, 'Item discount'),
-                discountAmount: line.discountAmount,
-                totalAmount: line.lineTotal
-              };
-            })
+            create: mapNormalizedPoItems(items as PoItemInput[])
           }
         },
         include: { items: true }
@@ -140,13 +172,13 @@ export class PurchaseOrderController extends BaseController {
   updatePO = this.handleRequest(async (req: Request) => {
     const id = this.getParam(req, 'id');
     const body = req.body || {};
-    const userId = (req as any).user?.id || null;
+    const userId = (req as AuthRequest).user?.id || null;
     const { items, vendorId, vendorName, number, issueDate, expectedDelivery, deliveryDate, currency, discountType, discountValue, status, notes, terms } = body;
 
-    const existing = await prisma.purchaseOrder.findUnique({ where: { id } });
+    const existing = await prisma.purchaseOrder.findUnique({ where: { id }, include: { items: true } });
     if (!existing) throw { status: 404, message: 'Purchase Order not found' };
-    if (existing.status === 'Received') {
-      throw { status: 400, message: 'Fully received Purchase Orders cannot be edited' };
+    if (existing.status === 'Received' || existing.status === 'Cancelled') {
+      throw { status: 400, message: `${existing.status} Purchase Orders cannot be edited` };
     }
 
     const parseOptionalDate = (val: unknown) => {
@@ -161,7 +193,7 @@ export class PurchaseOrderController extends BaseController {
       ? (discountType === 'Percentage' ? 'Percentage' : 'Fixed')
       : (existing.discountType === 'Percentage' ? 'Percentage' : 'Fixed');
 
-    const updateData: any = {};
+    const updateData: Prisma.PurchaseOrderUncheckedUpdateInput = {};
     if (vendorId !== undefined) updateData.vendorId = vendorId;
     if (vendorName !== undefined) updateData.vendorName = vendorName;
     if (number !== undefined && String(number).trim()) updateData.number = String(number).trim();
@@ -180,8 +212,11 @@ export class PurchaseOrderController extends BaseController {
       if (!Array.isArray(items) || items.length === 0) {
         throw { status: 400, message: 'Purchase Order must include at least one line item' };
       }
+      if (existing.status === 'Partially Received' || existing.items.some((i) => toDecimal(i.receivedQuantity, 0).gt(0))) {
+        throw { status: 400, message: 'Cannot replace line items on a Purchase Order that already has recorded receipts' };
+      }
       const dVal = discountValue !== undefined ? discountValue : existing.discountValue;
-      const computed = calculateTotals(items, parsedDiscountType, dVal);
+      const computed = calculateTotals(toPoCalculationItems(items as PoItemInput[]), parsedDiscountType, dVal);
       updateData.discountType = parsedDiscountType;
       updateData.discountValue = assertNonNegativeDecimal(dVal, 'Discount value');
       updateData.subtotal = computed.subtotal;
@@ -190,25 +225,24 @@ export class PurchaseOrderController extends BaseController {
       updateData.totalAmount = computed.totalAmount;
       updateData.items = {
         deleteMany: {},
-        create: items.map((item: any) => {
-          const line = calculateLineTotal(item);
-          const qty = assertPositiveDecimal(item.quantity, 'Item quantity');
-          const unitPrice = assertNonNegativeDecimal(item.unitPrice, 'Item unit price');
-          return {
-            productId: item.productId || null,
-            productName: item.productName || item.description || 'Product',
-            description: item.description || null,
-            quantity: qty,
-            unitPrice,
-            taxPercent: assertNonNegativeDecimal(item.taxPercent ?? 0, 'Tax percent'),
-            taxAmount: line.taxAmount,
-            discountType: item.discountType === 'Percentage' ? 'Percentage' : 'Fixed',
-            discountValue: assertNonNegativeDecimal(item.discountValue ?? 0, 'Item discount'),
-            discountAmount: line.discountAmount,
-            totalAmount: line.lineTotal
-          };
-        })
+        create: mapNormalizedPoItems(items as PoItemInput[])
       };
+    } else if (discountType !== undefined || discountValue !== undefined) {
+      const dVal = discountValue !== undefined ? discountValue : existing.discountValue;
+      const existingCalcItems: PoItemInput[] = existing.items.map((item) => ({
+        quantity: item.quantity,
+        unitPrice: item.unitPrice,
+        taxPercent: item.taxPercent,
+        discountType: item.discountType,
+        discountValue: item.discountValue,
+      }));
+      const computed = calculateTotals(toPoCalculationItems(existingCalcItems), parsedDiscountType, dVal);
+      updateData.discountType = parsedDiscountType;
+      updateData.discountValue = assertNonNegativeDecimal(dVal, 'Discount value');
+      updateData.subtotal = computed.subtotal;
+      updateData.taxAmount = computed.taxAmount;
+      updateData.discountAmount = computed.discountAmount;
+      updateData.totalAmount = computed.totalAmount;
     }
 
     const po = await prisma.purchaseOrder.update({
@@ -223,7 +257,7 @@ export class PurchaseOrderController extends BaseController {
 
   deletePO = this.handleRequest(async (req: Request) => {
     const id = this.getParam(req, 'id');
-    const userId = (req as any).user?.id || null;
+    const userId = (req as AuthRequest).user?.id || null;
 
     const existing = await prisma.purchaseOrder.findUnique({ where: { id }, include: { receipts: true, bills: true } });
     if (!existing) throw { status: 404, message: 'Purchase Order not found' };
@@ -239,7 +273,7 @@ export class PurchaseOrderController extends BaseController {
   receivePO = this.handleRequest(async (req: Request) => {
     const id = this.getParam(req, 'id');
     const { items, receivedBy, notes, date } = req.body || {};
-    const userId = (req as any).user?.id || null;
+    const userId = (req as AuthRequest).user?.id || null;
 
     if (!Array.isArray(items) || items.length === 0) {
       throw { status: 400, message: 'Receipt must include at least one received item' };
@@ -261,6 +295,7 @@ export class PurchaseOrderController extends BaseController {
       if (po.status === 'Received') throw { status: 409, message: 'Purchase Order has already been fully received' };
 
       const poItemMap = new Map(po.items.map(i => [i.id, i]));
+      const requestedQtyByPoItem = new Map<string, Prisma.Decimal>();
       const validatedItems: Array<{ purchaseOrderItemId: string; productId: string | null; productName: string; quantity: Prisma.Decimal }> = [];
 
       for (const item of items) {
@@ -270,17 +305,29 @@ export class PurchaseOrderController extends BaseController {
         }
         const receiveQty = assertPositiveDecimal(item.quantity, `Received quantity for ${poItem.productName}`);
         const alreadyReceived = toDecimal(poItem.receivedQuantity, 0);
+        const previouslyRequestedInBatch = requestedQtyByPoItem.get(poItem.id) ?? new Prisma.Decimal(0);
+        const nextCumulative = alreadyReceived.plus(previouslyRequestedInBatch).plus(receiveQty);
         const orderedQty = toDecimal(poItem.quantity, 0);
-        if (alreadyReceived.plus(receiveQty).gt(orderedQty)) {
+        if (nextCumulative.gt(orderedQty)) {
+          const remaining = orderedQty.minus(alreadyReceived).minus(previouslyRequestedInBatch);
           throw {
             status: 400,
-            message: `Cannot receive ${receiveQty.toString()} of "${poItem.productName}"; remaining open quantity is ${orderedQty.minus(alreadyReceived).toString()}`
+            message: `Cannot receive ${receiveQty.toString()} of "${poItem.productName}"; remaining open quantity is ${Prisma.Decimal.max(new Prisma.Decimal(0), remaining).toString()}`
+          };
+        }
+        requestedQtyByPoItem.set(poItem.id, previouslyRequestedInBatch.plus(receiveQty));
+
+        const resolvedProductId = poItem.productId || item.productId || null;
+        if (resolvedProductId && !receiveQty.mod(1).isZero()) {
+          throw {
+            status: 400,
+            message: `Received quantity for inventory item "${poItem.productName}" must be a whole number`
           };
         }
 
         validatedItems.push({
           purchaseOrderItemId: poItem.id,
-          productId: poItem.productId || item.productId || null,
+          productId: resolvedProductId,
           productName: item.productName || poItem.productName,
           quantity: receiveQty,
         });
@@ -388,7 +435,7 @@ export class PurchaseOrderController extends BaseController {
 
   createBillFromPO = this.handleRequest(async (req: Request) => {
     const id = this.getParam(req, 'id');
-    const userId = (req as any).user?.id || null;
+    const userId = (req as AuthRequest).user?.id || null;
 
     const result = await prisma.$transaction(async (tx) => {
       const po = await tx.purchaseOrder.findUnique({
@@ -397,6 +444,7 @@ export class PurchaseOrderController extends BaseController {
       });
 
       if (!po) throw { status: 404, message: 'PO not found' };
+      if (po.status === 'Cancelled') throw { status: 400, message: 'Cannot create a bill from a cancelled Purchase Order' };
       const billNumber = await getAndIncrementNextNumber('bill', tx);
 
       const bill = await tx.vendorBill.create({

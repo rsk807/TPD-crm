@@ -4,6 +4,7 @@ import { BaseController } from '../../controllers/base.controller.js';
 import prisma from '../../prisma/index.js';
 import { assertPositiveDecimal, toDecimal, decimalToNumber } from '../../utils/calculations.js';
 import { recordLedgerEntryTx } from '../../utils/ledger.js';
+import { parseSalesDate } from '../../utils/sales-helpers.js';
 
 export class LedgerController extends BaseController {
   getAll = this.handleRequest(async (req: Request) => {
@@ -12,12 +13,22 @@ export class LedgerController extends BaseController {
     const limitNum = Math.min(100, Math.max(1, Number(limit) || 20));
     const skip = (pageNum - 1) * limitNum;
 
-    const where: any = {};
-    if (type) where.type = type;
-    if (startDate || endDate) {
-      where.date = {};
-      if (startDate) where.date.gte = new Date(startDate as string);
-      if (endDate) where.date.lte = new Date(endDate as string);
+    const where: Prisma.LedgerEntryWhereInput = {};
+    if (type !== undefined && type !== '' && type !== 'all') {
+      const normalizedType = String(type);
+      if (normalizedType !== 'income' && normalizedType !== 'expense') {
+        throw { status: 400, message: 'Ledger type filter must be "income" or "expense"' };
+      }
+      where.type = normalizedType;
+    }
+
+    const parsedStart = parseSalesDate(startDate, 'startDate');
+    const parsedEnd = parseSalesDate(endDate, 'endDate');
+    if (parsedStart || parsedEnd) {
+      where.date = {
+        ...(parsedStart ? { gte: parsedStart } : {}),
+        ...(parsedEnd ? { lte: parsedEnd } : {}),
+      };
     }
 
     const [items, total, aggregate] = await Promise.all([

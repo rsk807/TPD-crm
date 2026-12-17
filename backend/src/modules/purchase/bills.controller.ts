@@ -1,10 +1,63 @@
 import { Request } from 'express';
 import { Prisma } from '@prisma/client';
 import { BaseController } from '../../controllers/base.controller.js';
+import type { AuthRequest } from '../../middleware/auth.middleware.js';
 import prisma from '../../prisma/index.js';
 import { getAndIncrementNextNumber } from '../../utils/number-series.js';
-import { calculateLineTotal, calculateTotals, toDecimal, roundMoney, assertPositiveDecimal, assertNonNegativeDecimal } from '../../utils/calculations.js';
+import { calculateLineTotal, calculateTotals, toDecimal, decimalToNumber, roundMoney, assertPositiveDecimal, assertNonNegativeDecimal } from '../../utils/calculations.js';
 import { recordLedgerEntryTx } from '../../utils/ledger.js';
+import { parseSalesDate } from '../../utils/sales-helpers.js';
+
+interface BillItemInput {
+  productId?: string | null;
+  productName?: string | null;
+  description?: string | null;
+  quantity?: number | string | Prisma.Decimal;
+  unitPrice?: number | string | Prisma.Decimal;
+  taxPercent?: number | string | Prisma.Decimal;
+  discountPercent?: number | string | Prisma.Decimal;
+  discountAmount?: number | string | Prisma.Decimal;
+}
+
+function computeBillItemsAndTotals(items: BillItemInput[]) {
+  const normalizedItems = items.map((item) => {
+    const qty = assertPositiveDecimal(item.quantity ?? 1, 'Item quantity');
+    const unitPrice = assertNonNegativeDecimal(item.unitPrice ?? 0, 'Item unit price');
+    const taxPercent = assertNonNegativeDecimal(item.taxPercent ?? 0, 'Item tax percent');
+    const discPct = assertNonNegativeDecimal(item.discountPercent ?? 0, 'Item discount percent');
+    const line = calculateLineTotal({
+      quantity: qty,
+      unitPrice,
+      taxPercent,
+      discountType: discPct.gt(0) ? 'Percentage' : 'Fixed',
+      discountValue: discPct.gt(0) ? discPct : assertNonNegativeDecimal(item.discountAmount ?? 0, 'Item discount'),
+    });
+    return {
+      productId: item.productId || null,
+      productName: item.productName || null,
+      description: item.description || null,
+      quantity: qty,
+      unitPrice,
+      taxPercent,
+      taxAmount: line.taxAmount,
+      discountPercent: discPct,
+      discountAmount: line.discountAmount,
+      lineTotal: line.lineTotal,
+    };
+  });
+
+  const computed = calculateTotals(
+    normalizedItems.map((i) => ({
+      quantity: i.quantity,
+      unitPrice: i.unitPrice,
+      taxPercent: i.taxPercent,
+      discountType: 'Fixed' as const,
+      discountValue: i.discountAmount,
+    }))
+  );
+
+  return { normalizedItems, computed };
+}
 
 const ALLOWED_SORT_FIELDS: Record<string, string> = {
   issueDate: 'issueDate',
@@ -26,7 +79,7 @@ export class BillsController extends BaseController {
     const safeSortBy = ALLOWED_SORT_FIELDS[String(sortBy)] || 'issueDate';
     const safeSortOrder = String(sortOrder).toLowerCase() === 'asc' ? 'asc' : 'desc';
 
-    const where: any = {};
+    const where: Prisma.VendorBillWhereInput = {};
     if (status && status !== 'all') {
       where.status = String(status).toLowerCase();
     }
@@ -93,11 +146,11 @@ export class BillsController extends BaseController {
     ]);
 
     return {
-      totalOutstanding: billStats._sum.balance || 0,
+      totalOutstanding: decimalToNumber(billStats._sum.balance),
       unpaidBillsCount: unpaidCount,
-      unpaidBillsTotal: unpaidStats._sum.balance || 0,
+      unpaidBillsTotal: decimalToNumber(unpaidStats._sum.balance),
       partialPaymentsCount: partialCount,
-      paidThisMonth: paidThisMonth._sum.amount || 0
+      paidThisMonth: decimalToNumber(paidThisMonth._sum.amount)
     };
   });
 
@@ -122,7 +175,7 @@ export class BillsController extends BaseController {
 
   create = this.handleRequest(async (req: Request) => {
     const { items, vendorId, vendorName, number, issueDate, dueDate, purchaseOrderId, currency, notes, terms } = req.body || {};
-    const userId = (req as any).user?.id || null;
+    const userId = (req as AuthRequest).user?.id || null;
 
     if (!vendorId || typeof vendorId !== 'string') {
       throw { status: 400, message: 'Vendor ID is required' };
@@ -131,49 +184,11 @@ export class BillsController extends BaseController {
       throw { status: 400, message: 'Vendor bill must include at least one line item' };
     }
 
-    const parsedIssueDate = (issueDate && issueDate !== '') ? new Date(issueDate) : new Date();
-    const parsedDueDate = (dueDate && dueDate !== '') ? new Date(dueDate) : new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
-    if (Number.isNaN(parsedIssueDate.getTime()) || Number.isNaN(parsedDueDate.getTime())) {
-      throw { status: 400, message: 'Invalid bill date' };
-    }
+    const parsedIssueDate = parseSalesDate(issueDate, 'issue date') || new Date();
+    const parsedDueDate = parseSalesDate(dueDate, 'due date') || new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
     const cleanPoId = (!purchaseOrderId || purchaseOrderId === 'none') ? null : String(purchaseOrderId);
 
-    // Server-side Decimal calculation
-    const normalizedItems = items.map((item: any) => {
-      const qty = assertPositiveDecimal(item.quantity ?? 1, 'Item quantity');
-      const unitPrice = assertNonNegativeDecimal(item.unitPrice ?? 0, 'Item unit price');
-      const taxPercent = assertNonNegativeDecimal(item.taxPercent ?? 0, 'Item tax percent');
-      const discPct = assertNonNegativeDecimal(item.discountPercent ?? 0, 'Item discount percent');
-      const line = calculateLineTotal({
-        quantity: qty,
-        unitPrice,
-        taxPercent,
-        discountType: discPct.gt(0) ? 'Percentage' : 'Fixed',
-        discountValue: discPct.gt(0) ? discPct : assertNonNegativeDecimal(item.discountAmount ?? 0, 'Item discount'),
-      });
-      return {
-        productId: item.productId || null,
-        productName: item.productName || null,
-        description: item.description || null,
-        quantity: qty,
-        unitPrice,
-        taxPercent,
-        taxAmount: line.taxAmount,
-        discountPercent: discPct,
-        discountAmount: line.discountAmount,
-        lineTotal: line.lineTotal,
-      };
-    });
-
-    const computed = calculateTotals(
-      normalizedItems.map(i => ({
-        quantity: i.quantity,
-        unitPrice: i.unitPrice,
-        taxPercent: i.taxPercent,
-        discountType: 'Fixed' as const,
-        discountValue: i.discountAmount,
-      }))
-    );
+    const { normalizedItems, computed } = computeBillItemsAndTotals(items as BillItemInput[]);
 
     return await prisma.$transaction(async (tx) => {
       const billNumber = (number && String(number).trim()) ? String(number).trim() : await getAndIncrementNextNumber('bill', tx);
@@ -224,6 +239,9 @@ export class BillsController extends BaseController {
       throw { status: 400, message: 'Vendor bill must include at least one line item' };
     }
 
+    const parsedIssueDate = parseSalesDate(issueDate, 'issue date');
+    const parsedDueDate = parseSalesDate(dueDate, 'due date');
+
     const existingBill = await prisma.vendorBill.findUnique({
       where: { id },
       include: { payments: true }
@@ -236,41 +254,7 @@ export class BillsController extends BaseController {
       ? ((!purchaseOrderId || purchaseOrderId === 'none') ? null : String(purchaseOrderId))
       : existingBill.purchaseOrderId;
 
-    const normalizedItems = items.map((item: any) => {
-      const qty = assertPositiveDecimal(item.quantity ?? 1, 'Item quantity');
-      const unitPrice = assertNonNegativeDecimal(item.unitPrice ?? 0, 'Item unit price');
-      const taxPercent = assertNonNegativeDecimal(item.taxPercent ?? 0, 'Item tax percent');
-      const discPct = assertNonNegativeDecimal(item.discountPercent ?? 0, 'Item discount percent');
-      const line = calculateLineTotal({
-        quantity: qty,
-        unitPrice,
-        taxPercent,
-        discountType: discPct.gt(0) ? 'Percentage' : 'Fixed',
-        discountValue: discPct.gt(0) ? discPct : assertNonNegativeDecimal(item.discountAmount ?? 0, 'Item discount'),
-      });
-      return {
-        productId: item.productId || null,
-        productName: item.productName || null,
-        description: item.description || null,
-        quantity: qty,
-        unitPrice,
-        taxPercent,
-        taxAmount: line.taxAmount,
-        discountPercent: discPct,
-        discountAmount: line.discountAmount,
-        lineTotal: line.lineTotal,
-      };
-    });
-
-    const computed = calculateTotals(
-      normalizedItems.map(i => ({
-        quantity: i.quantity,
-        unitPrice: i.unitPrice,
-        taxPercent: i.taxPercent,
-        discountType: 'Fixed' as const,
-        discountValue: i.discountAmount,
-      }))
-    );
+    const { normalizedItems, computed } = computeBillItemsAndTotals(items as BillItemInput[]);
 
     const paidAmount = toDecimal(existingBill.paidAmount, 0);
     if (computed.totalAmount.lt(paidAmount)) {
@@ -291,8 +275,8 @@ export class BillsController extends BaseController {
           currency: currency ?? existingBill.currency,
           notes: notes !== undefined ? notes : existingBill.notes,
           terms: terms !== undefined ? terms : existingBill.terms,
-          issueDate: (issueDate && issueDate !== '') ? new Date(issueDate) : undefined,
-          dueDate: (dueDate && dueDate !== '') ? new Date(dueDate) : undefined,
+          issueDate: parsedIssueDate,
+          dueDate: parsedDueDate,
           subtotal: computed.subtotal,
           taxAmount: computed.taxAmount,
           discountAmount: computed.discountAmount,
@@ -308,27 +292,26 @@ export class BillsController extends BaseController {
 
   delete = this.handleRequest(async (req: Request) => {
     const id = this.getParam(req, 'id');
-    const bill = await prisma.vendorBill.findUnique({
-      where: { id },
-      include: { payments: true }
-    });
+    return await prisma.$transaction(async (tx) => {
+      const bill = await tx.vendorBill.findUnique({
+        where: { id },
+        include: { payments: true }
+      });
 
-    if (!bill) throw { status: 404, message: 'Bill not found' };
-    if (bill.payments.length > 0) throw { status: 400, message: 'Cannot delete bill with payments. Void it instead.' };
+      if (!bill) throw { status: 404, message: 'Bill not found' };
+      if (bill.payments.length > 0) throw { status: 400, message: 'Cannot delete bill with payments. Void it instead.' };
 
-    return await prisma.vendorBill.delete({ where: { id } });
+      return await tx.vendorBill.delete({ where: { id } });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
   });
 
   recordPayment = this.handleRequest(async (req: Request) => {
     const id = this.getParam(req, 'id');
     const { amount, paymentMethod, referenceNo, paymentDate, notes } = req.body || {};
-    const userId = (req as any).user?.id || null;
+    const userId = (req as AuthRequest).user?.id || null;
 
     const paymentAmount = assertPositiveDecimal(amount, 'Payment amount');
-    const parsedPaymentDate = (paymentDate && paymentDate !== '') ? new Date(paymentDate) : new Date();
-    if (Number.isNaN(parsedPaymentDate.getTime())) {
-      throw { status: 400, message: 'Invalid payment date' };
-    }
+    const parsedPaymentDate = parseSalesDate(paymentDate, 'payment date') || new Date();
 
     const result = await prisma.$transaction(async (tx) => {
       const bill = await tx.vendorBill.findUnique({ where: { id } });
@@ -384,22 +367,25 @@ export class BillsController extends BaseController {
 
   void = this.handleRequest(async (req: Request) => {
     const id = this.getParam(req, 'id');
-    const bill = await prisma.vendorBill.findUnique({
-      where: { id },
-      include: { payments: true }
-    });
+    return await prisma.$transaction(async (tx) => {
+      const bill = await tx.vendorBill.findUnique({
+        where: { id },
+        include: { payments: true }
+      });
 
-    if (!bill) throw { status: 404, message: 'Bill not found' };
-    if (bill.status === 'paid' || bill.payments.length > 0) {
-      throw { status: 400, message: 'Cannot void a bill with recorded payments' };
-    }
-
-    return await prisma.vendorBill.update({
-      where: { id },
-      data: {
-        status: 'void',
-        balance: new Prisma.Decimal(0)
+      if (!bill) throw { status: 404, message: 'Bill not found' };
+      if (bill.status === 'void') throw { status: 400, message: 'Bill is already voided' };
+      if (bill.status === 'paid' || bill.payments.length > 0) {
+        throw { status: 400, message: 'Cannot void a bill with recorded payments' };
       }
-    });
+
+      return await tx.vendorBill.update({
+        where: { id },
+        data: {
+          status: 'void',
+          balance: new Prisma.Decimal(0)
+        }
+      });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
   });
 }

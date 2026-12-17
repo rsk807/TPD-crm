@@ -1,10 +1,23 @@
-import { Prisma } from '@prisma/client';
+import { LedgerEntry, Prisma } from '@prisma/client';
 import { roundMoney, toDecimal } from './calculations.js';
 
 export interface LedgerCapableTx {
   ledgerEntry: {
-    findFirst: (args?: any) => Promise<{ balance: Prisma.Decimal } | null>;
-    create: (args: any) => Promise<any>;
+    findFirst: (args: {
+      orderBy: Array<{ createdAt?: 'asc' | 'desc'; id?: 'asc' | 'desc' }>;
+      select: { balance: true };
+    }) => Promise<{ balance: Prisma.Decimal } | null>;
+    create: (args: {
+      data: {
+        date: Date;
+        description: string;
+        type: string;
+        debit: Prisma.Decimal;
+        credit: Prisma.Decimal;
+        balance: Prisma.Decimal;
+        reference: string | null;
+      };
+    }) => Promise<LedgerEntry>;
   };
 }
 

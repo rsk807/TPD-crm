@@ -49,9 +49,15 @@ export const errorMiddleware = (
     } else if (targets.includes('name')) {
       message = 'A record with this name already exists.';
     }
+  } else if (e.code === 'P2003') {
+    status = HttpStatus.BAD_REQUEST;
+    message = 'Referenced record does not exist or violates a relational constraint.';
   } else if (e.code === 'P2025') {
     status = HttpStatus.NOT_FOUND;
     message = 'Requested record was not found.';
+  } else if (e.code === 'P2034') {
+    status = HttpStatus.CONFLICT;
+    message = 'Transaction conflict detected due to concurrent modification. Please retry.';
   }
 
   return sendResponse(res, status, message, null, {

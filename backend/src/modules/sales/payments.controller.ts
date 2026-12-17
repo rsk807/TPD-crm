@@ -7,6 +7,9 @@ import { startOfMonth, endOfMonth, subMonths, format } from 'date-fns';
 import { getOwnershipFilter, composeScopedWhere, findScopedOrThrow } from '../../utils/auth-helper.js';
 import { assertPositiveDecimal, decimalToNumber, roundMoney, toDecimal } from '../../utils/calculations.js';
 import { buildCsv } from '../../utils/csv.js';
+import { parseSalesDate } from '../../utils/sales-helpers.js';
+
+const ALLOWED_PAYMENT_STATUSES = new Set(['Success', 'Pending', 'Processing', 'Failed']);
 
 export class PaymentsController extends BaseController {
   getAll = this.handleRequest(async (req: Request) => {
@@ -16,36 +19,49 @@ export class PaymentsController extends BaseController {
     const skip = (pageNum - 1) * limitNum;
 
     const ownershipFilter = await getOwnershipFilter(req, 'sales_data');
-    const andClauses: any[] = [];
+    const andClauses: Prisma.PaymentWhereInput[] = [];
     if (ownershipFilter && Object.keys(ownershipFilter).length > 0) {
-      andClauses.push(ownershipFilter);
+      andClauses.push(ownershipFilter as Prisma.PaymentWhereInput);
     }
-    if (status && status !== 'all') andClauses.push({ status });
-    if (method && method !== 'all') andClauses.push({ method });
+    if (status && status !== 'all') andClauses.push({ status: String(status) });
+    if (method && method !== 'all') andClauses.push({ method: String(method) });
     if (customerId) andClauses.push({ customerId: String(customerId) });
 
     if (search) {
+      const searchStr = String(search);
       andClauses.push({
         OR: [
-          { receiptNumber: { contains: search as string, mode: 'insensitive' } },
-          { reference: { contains: search as string, mode: 'insensitive' } },
-          { customerName: { contains: search as string, mode: 'insensitive' } },
-          { invoice: { number: { contains: search as string, mode: 'insensitive' } } }
+          { receiptNumber: { contains: searchStr, mode: 'insensitive' } },
+          { reference: { contains: searchStr, mode: 'insensitive' } },
+          { customerName: { contains: searchStr, mode: 'insensitive' } },
+          { invoice: { number: { contains: searchStr, mode: 'insensitive' } } }
         ]
       });
     }
 
-    if (startDate || endDate) {
-      const dateCond: any = {};
-      if (startDate) dateCond.gte = new Date(startDate as string);
-      if (endDate) dateCond.lte = new Date(endDate as string);
-      andClauses.push({ date: dateCond });
+    const parsedStart = parseSalesDate(startDate, 'startDate');
+    const parsedEnd = parseSalesDate(endDate, 'endDate');
+    if (parsedStart || parsedEnd) {
+      andClauses.push({
+        date: {
+          ...(parsedStart ? { gte: parsedStart } : {}),
+          ...(parsedEnd ? { lte: parsedEnd } : {}),
+        },
+      });
     }
 
     if (minAmount || maxAmount) {
-      const amtCond: any = {};
-      if (minAmount) amtCond.gte = parseFloat(minAmount as string);
-      if (maxAmount) amtCond.lte = parseFloat(maxAmount as string);
+      const amtCond: Prisma.DecimalFilter<'Payment'> = {};
+      if (minAmount) {
+        const parsedMin = Number(minAmount);
+        if (!Number.isFinite(parsedMin)) throw { status: 400, message: 'Invalid minAmount filter' };
+        amtCond.gte = parsedMin;
+      }
+      if (maxAmount) {
+        const parsedMax = Number(maxAmount);
+        if (!Number.isFinite(parsedMax)) throw { status: 400, message: 'Invalid maxAmount filter' };
+        amtCond.lte = parsedMax;
+      }
       andClauses.push({ amount: amtCond });
     }
 
@@ -180,6 +196,11 @@ export class PaymentsController extends BaseController {
       throw { status: 400, message: 'Invalid payment date' };
     }
 
+    const finalStatus = status || 'Success';
+    if (!ALLOWED_PAYMENT_STATUSES.has(String(finalStatus))) {
+      throw { status: 400, message: `Invalid payment status "${String(finalStatus)}"` };
+    }
+
     const ownershipFilter = await getOwnershipFilter(req, 'sales_data');
     await findScopedOrThrow(prisma.invoice, invoiceId, ownershipFilter, 'Invoice');
 
@@ -188,7 +209,6 @@ export class PaymentsController extends BaseController {
       if (!invoice) throw { status: 404, message: 'Invoice not found' };
       if (invoice.status === 'void') throw { status: 400, message: 'Cannot record payment for a voided invoice' };
 
-      const finalStatus = status || 'Success';
       const currentBalance = toDecimal(invoice.balance, 0);
       if (finalStatus === 'Success') {
         if (currentBalance.lte(0) || invoice.status === 'paid') {

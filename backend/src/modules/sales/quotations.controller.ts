@@ -1,10 +1,15 @@
 import { Request } from 'express';
-import { Prisma } from '@prisma/client';
+import { Prisma, Quotation } from '@prisma/client';
 import { BaseController } from '../../controllers/base.controller.js';
 import prisma from '../../prisma/index.js';
 import { getAndIncrementNextNumber } from '../../utils/number-series.js';
 import { getOwnershipFilter, findScopedOrThrow } from '../../utils/auth-helper.js';
-import { assertNonNegativeDecimal, calculateTotals } from '../../utils/calculations.js';
+import {
+  assertScopedCustomerAccess,
+  parseSalesDate,
+  resolveSalesCreateTotals,
+  resolveSalesUpdateTotals,
+} from '../../utils/sales-helpers.js';
 
 export class QuotationsController extends BaseController {
   getAll = this.handleRequest(async (req: Request) => {
@@ -14,11 +19,11 @@ export class QuotationsController extends BaseController {
     const skip = (pageNum - 1) * limitNum;
 
     const ownershipFilter = await getOwnershipFilter(req, 'sales_data');
-    const andClauses: any[] = [];
+    const andClauses: Prisma.QuotationWhereInput[] = [];
     if (ownershipFilter && Object.keys(ownershipFilter).length > 0) {
-      andClauses.push(ownershipFilter);
+      andClauses.push(ownershipFilter as Prisma.QuotationWhereInput);
     }
-    if (status && status !== 'all') andClauses.push({ status });
+    if (status && status !== 'all') andClauses.push({ status: String(status) });
     if (customerId) andClauses.push({ customerId: String(customerId) });
     if (search) {
       andClauses.push({
@@ -68,24 +73,23 @@ export class QuotationsController extends BaseController {
       throw { status: 400, message: 'Customer ID is required' };
     }
     const ownershipFilter = await getOwnershipFilter(req, 'sales_data');
-    if (ownershipFilter.customerId?.in && !ownershipFilter.customerId.in.includes(customerId)) {
-      throw { status: 403, message: 'You do not have access to create quotations for this customer' };
-    }
+    assertScopedCustomerAccess(
+      ownershipFilter,
+      customerId,
+      'You do not have access to create quotations for this customer'
+    );
 
-    const parsedDiscountType = discountType === 'Percentage' ? 'Percentage' : 'Fixed';
-    let finalSubtotal = assertNonNegativeDecimal(subtotal ?? 0, 'Subtotal');
-    let finalDiscount = assertNonNegativeDecimal(discount ?? 0, 'Discount');
-    let finalTax = assertNonNegativeDecimal(taxAmount ?? 0, 'Tax amount');
-    let finalTotal = assertNonNegativeDecimal(totalAmount ?? 0, 'Total amount');
-    const finalDiscountValue = assertNonNegativeDecimal(discountValue ?? 0, 'Discount value');
-
-    if (Array.isArray(items) && items.length > 0 && items.every((i: any) => i && i.unitPrice !== undefined)) {
-      const calc = calculateTotals(items, parsedDiscountType, finalDiscountValue);
-      finalSubtotal = calc.subtotal;
-      finalDiscount = calc.discountAmount;
-      finalTax = calc.taxAmount;
-      finalTotal = calc.totalAmount;
-    }
+    const parsedIssueDate = parseSalesDate(issueDate, 'issue date') || new Date();
+    const parsedValidUntil = parseSalesDate(validUntil, 'validUntil date') || new Date(Date.now() + 14 * 24 * 60 * 60 * 1000);
+    const totals = resolveSalesCreateTotals({
+      items,
+      discountType,
+      discountValue,
+      subtotal,
+      discount,
+      taxAmount,
+      totalAmount,
+    });
 
     return await prisma.$transaction(async (tx) => {
       const docNumber = (number && String(number).trim() !== '')
@@ -98,16 +102,16 @@ export class QuotationsController extends BaseController {
           customerId,
           customerName,
           title,
-          issueDate: (issueDate && issueDate !== '') ? new Date(issueDate) : new Date(),
-          validUntil: (validUntil && validUntil !== '') ? new Date(validUntil) : new Date(Date.now() + 14 * 24 * 60 * 60 * 1000),
-          subtotal: finalSubtotal,
-          discount: finalDiscount,
-          discountType: parsedDiscountType,
-          discountValue: finalDiscountValue,
-          taxAmount: finalTax,
-          totalAmount: finalTotal,
+          issueDate: parsedIssueDate,
+          validUntil: parsedValidUntil,
+          subtotal: totals.subtotal,
+          discount: totals.discount,
+          discountType: totals.discountType,
+          discountValue: totals.discountValue,
+          taxAmount: totals.taxAmount,
+          totalAmount: totals.totalAmount,
           status: status || 'Draft',
-          items: items || [],
+          items: (items || []) as Prisma.InputJsonValue,
           notes,
           terms
         }
@@ -118,12 +122,30 @@ export class QuotationsController extends BaseController {
   update = this.handleRequest(async (req: Request) => {
     const id = this.getParam(req, 'id');
     const ownershipFilter = await getOwnershipFilter(req, 'sales_data');
-    await findScopedOrThrow(prisma.quotation, id, ownershipFilter, 'Quotation');
+    const existing = await findScopedOrThrow<Quotation>(prisma.quotation, id, ownershipFilter, 'Quotation');
 
     const {
       number, customerId, customerName, title, issueDate, validUntil,
       subtotal, discount, discountType, discountValue, taxAmount, totalAmount, status, items, notes, terms
     } = req.body || {};
+
+    if (customerId !== undefined && customerId !== existing.customerId) {
+      if (typeof customerId !== 'string' || !customerId.trim()) {
+        throw { status: 400, message: 'Invalid customer ID' };
+      }
+      assertScopedCustomerAccess(
+        ownershipFilter,
+        customerId,
+        'You do not have access to reassign quotations to this customer'
+      );
+    }
+
+    const parsedIssueDate = parseSalesDate(issueDate, 'issue date');
+    const parsedValidUntil = parseSalesDate(validUntil, 'validUntil date');
+    const resolvedTotals = resolveSalesUpdateTotals({
+      body: { items, discountType, discountValue, subtotal, discount, taxAmount, totalAmount },
+      existing,
+    });
 
     return await prisma.quotation.update({
       where: { id },
@@ -132,16 +154,16 @@ export class QuotationsController extends BaseController {
         customerId,
         customerName,
         title,
-        issueDate: (issueDate && issueDate !== '') ? new Date(issueDate) : undefined,
-        validUntil: (validUntil && validUntil !== '') ? new Date(validUntil) : undefined,
-        subtotal: subtotal !== undefined ? assertNonNegativeDecimal(subtotal, 'Subtotal') : undefined,
-        discount: discount !== undefined ? assertNonNegativeDecimal(discount, 'Discount') : undefined,
-        discountType,
-        discountValue: discountValue !== undefined ? assertNonNegativeDecimal(discountValue, 'Discount value') : undefined,
-        taxAmount: taxAmount !== undefined ? assertNonNegativeDecimal(taxAmount, 'Tax amount') : undefined,
-        totalAmount: totalAmount !== undefined ? assertNonNegativeDecimal(totalAmount, 'Total amount') : undefined,
+        issueDate: parsedIssueDate,
+        validUntil: parsedValidUntil,
+        subtotal: resolvedTotals.subtotal,
+        discount: resolvedTotals.discount,
+        discountType: resolvedTotals.discountType,
+        discountValue: resolvedTotals.discountValue,
+        taxAmount: resolvedTotals.taxAmount,
+        totalAmount: resolvedTotals.totalAmount,
         status,
-        items,
+        items: items as Prisma.InputJsonValue | undefined,
         notes,
         terms
       }
@@ -151,7 +173,7 @@ export class QuotationsController extends BaseController {
   delete = this.handleRequest(async (req: Request) => {
     const id = this.getParam(req, 'id');
     const ownershipFilter = await getOwnershipFilter(req, 'sales_data');
-    await findScopedOrThrow(prisma.quotation, id, ownershipFilter, 'Quotation');
+    await findScopedOrThrow<Quotation>(prisma.quotation, id, ownershipFilter, 'Quotation');
     return await prisma.quotation.delete({
       where: { id }
     });
@@ -160,16 +182,26 @@ export class QuotationsController extends BaseController {
   duplicate = this.handleRequest(async (req: Request) => {
     const id = this.getParam(req, 'id');
     const ownershipFilter = await getOwnershipFilter(req, 'sales_data');
-    const quotation = await findScopedOrThrow<any>(prisma.quotation, id, ownershipFilter, 'Quotation');
+    const quotation = await findScopedOrThrow<Quotation>(prisma.quotation, id, ownershipFilter, 'Quotation');
 
     return await prisma.$transaction(async (tx) => {
       const newNumber = await getAndIncrementNextNumber('quotation', tx);
-      const { id: _id, createdAt: _c, updatedAt: _u, ...data } = quotation;
 
       return await tx.quotation.create({
         data: {
-          ...data,
           number: newNumber,
+          customerId: quotation.customerId,
+          customerName: quotation.customerName,
+          title: quotation.title,
+          subtotal: quotation.subtotal,
+          discount: quotation.discount,
+          discountType: quotation.discountType,
+          discountValue: quotation.discountValue,
+          taxAmount: quotation.taxAmount,
+          totalAmount: quotation.totalAmount,
+          items: (quotation.items as Prisma.InputJsonValue | undefined) ?? [],
+          notes: quotation.notes,
+          terms: quotation.terms,
           status: 'Draft',
           issueDate: new Date(),
           validUntil: new Date(Date.now() + 14 * 24 * 60 * 60 * 1000)

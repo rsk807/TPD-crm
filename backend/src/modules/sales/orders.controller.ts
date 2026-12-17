@@ -1,10 +1,18 @@
 import { Request } from 'express';
-import { Prisma } from '@prisma/client';
+import { Order, Prisma } from '@prisma/client';
 import { BaseController } from '../../controllers/base.controller.js';
+import type { AuthRequest } from '../../middleware/auth.middleware.js';
 import prisma from '../../prisma/index.js';
 import { getAndIncrementNextNumber } from '../../utils/number-series.js';
 import { getOwnershipFilter, findScopedOrThrow } from '../../utils/auth-helper.js';
-import { assertNonNegativeDecimal, calculateTotals, toDecimal } from '../../utils/calculations.js';
+import { toDecimal } from '../../utils/calculations.js';
+import {
+  assertScopedCustomerAccess,
+  parseSalesDate,
+  resolveSalesCreateTotals,
+  resolveSalesUpdateTotals,
+  SalesLineItemInput,
+} from '../../utils/sales-helpers.js';
 
 export class OrdersController extends BaseController {
   getAll = this.handleRequest(async (req: Request) => {
@@ -14,11 +22,11 @@ export class OrdersController extends BaseController {
     const skip = (pageNum - 1) * limitNum;
 
     const ownershipFilter = await getOwnershipFilter(req, 'sales_data');
-    const andClauses: any[] = [];
+    const andClauses: Prisma.OrderWhereInput[] = [];
     if (ownershipFilter && Object.keys(ownershipFilter).length > 0) {
-      andClauses.push(ownershipFilter);
+      andClauses.push(ownershipFilter as Prisma.OrderWhereInput);
     }
-    if (status && status !== 'all') andClauses.push({ status });
+    if (status && status !== 'all') andClauses.push({ status: String(status) });
     if (customerId) andClauses.push({ customerId: String(customerId) });
     if (search) {
       andClauses.push({
@@ -68,24 +76,23 @@ export class OrdersController extends BaseController {
       throw { status: 400, message: 'Customer ID is required' };
     }
     const ownershipFilter = await getOwnershipFilter(req, 'sales_data');
-    if (ownershipFilter.customerId?.in && !ownershipFilter.customerId.in.includes(customerId)) {
-      throw { status: 403, message: 'You do not have access to create orders for this customer' };
-    }
+    assertScopedCustomerAccess(
+      ownershipFilter,
+      customerId,
+      'You do not have access to create orders for this customer'
+    );
 
-    const parsedDiscountType = discountType === 'Percentage' ? 'Percentage' : 'Fixed';
-    let finalSubtotal = assertNonNegativeDecimal(subtotal ?? 0, 'Subtotal');
-    let finalDiscount = assertNonNegativeDecimal(discount ?? 0, 'Discount');
-    let finalTax = assertNonNegativeDecimal(taxAmount ?? 0, 'Tax amount');
-    let finalTotal = assertNonNegativeDecimal(totalAmount ?? 0, 'Total amount');
-    const finalDiscountValue = assertNonNegativeDecimal(discountValue ?? 0, 'Discount value');
-
-    if (Array.isArray(items) && items.length > 0 && items.every((i: any) => i && i.unitPrice !== undefined)) {
-      const calc = calculateTotals(items, parsedDiscountType, finalDiscountValue);
-      finalSubtotal = calc.subtotal;
-      finalDiscount = calc.discountAmount;
-      finalTax = calc.taxAmount;
-      finalTotal = calc.totalAmount;
-    }
+    const parsedIssueDate = parseSalesDate(issueDate, 'issue date') || new Date();
+    const parsedDeliveryDate = parseSalesDate(deliveryDate, 'delivery date') || null;
+    const totals = resolveSalesCreateTotals({
+      items,
+      discountType,
+      discountValue,
+      subtotal,
+      discount,
+      taxAmount,
+      totalAmount,
+    });
 
     return await prisma.$transaction(async (tx) => {
       const docNumber = (number && String(number).trim() !== '')
@@ -98,16 +105,16 @@ export class OrdersController extends BaseController {
           customerId,
           customerName,
           title,
-          issueDate: (issueDate && issueDate !== '') ? new Date(issueDate) : new Date(),
-          deliveryDate: (deliveryDate && deliveryDate !== '') ? new Date(deliveryDate) : null,
-          subtotal: finalSubtotal,
-          discount: finalDiscount,
-          discountType: parsedDiscountType,
-          discountValue: finalDiscountValue,
-          taxAmount: finalTax,
-          totalAmount: finalTotal,
+          issueDate: parsedIssueDate,
+          deliveryDate: parsedDeliveryDate,
+          subtotal: totals.subtotal,
+          discount: totals.discount,
+          discountType: totals.discountType,
+          discountValue: totals.discountValue,
+          taxAmount: totals.taxAmount,
+          totalAmount: totals.totalAmount,
           status: status || 'Draft',
-          items: items || [],
+          items: (items || []) as Prisma.InputJsonValue,
           notes,
           terms,
           quotationId: quotationId || null
@@ -119,7 +126,7 @@ export class OrdersController extends BaseController {
   update = this.handleRequest(async (req: Request) => {
     const id = this.getParam(req, 'id');
     const ownershipFilter = await getOwnershipFilter(req, 'sales_data');
-    const existing = await findScopedOrThrow<any>(prisma.order, id, ownershipFilter, 'Order');
+    const existing = await findScopedOrThrow<Order>(prisma.order, id, ownershipFilter, 'Order');
     if (existing.status === 'Shipped' || existing.status === 'Delivered') {
       throw { status: 400, message: 'Fulfilled orders cannot be edited' };
     }
@@ -129,6 +136,24 @@ export class OrdersController extends BaseController {
       subtotal, discount, discountType, discountValue, taxAmount, totalAmount, status, items, notes, terms
     } = req.body || {};
 
+    if (customerId !== undefined && customerId !== existing.customerId) {
+      if (typeof customerId !== 'string' || !customerId.trim()) {
+        throw { status: 400, message: 'Invalid customer ID' };
+      }
+      assertScopedCustomerAccess(
+        ownershipFilter,
+        customerId,
+        'You do not have access to reassign orders to this customer'
+      );
+    }
+
+    const parsedIssueDate = parseSalesDate(issueDate, 'issue date');
+    const parsedDeliveryDate = deliveryDate === null ? null : parseSalesDate(deliveryDate, 'delivery date');
+    const resolvedTotals = resolveSalesUpdateTotals({
+      body: { items, discountType, discountValue, subtotal, discount, taxAmount, totalAmount },
+      existing,
+    });
+
     return await prisma.order.update({
       where: { id },
       data: {
@@ -136,16 +161,16 @@ export class OrdersController extends BaseController {
         customerId,
         customerName,
         title,
-        issueDate: (issueDate && issueDate !== '') ? new Date(issueDate) : undefined,
-        deliveryDate: (deliveryDate && deliveryDate !== '') ? new Date(deliveryDate) : undefined,
-        subtotal: subtotal !== undefined ? assertNonNegativeDecimal(subtotal, 'Subtotal') : undefined,
-        discount: discount !== undefined ? assertNonNegativeDecimal(discount, 'Discount') : undefined,
-        discountType,
-        discountValue: discountValue !== undefined ? assertNonNegativeDecimal(discountValue, 'Discount value') : undefined,
-        taxAmount: taxAmount !== undefined ? assertNonNegativeDecimal(taxAmount, 'Tax amount') : undefined,
-        totalAmount: totalAmount !== undefined ? assertNonNegativeDecimal(totalAmount, 'Total amount') : undefined,
+        issueDate: parsedIssueDate,
+        deliveryDate: parsedDeliveryDate,
+        subtotal: resolvedTotals.subtotal,
+        discount: resolvedTotals.discount,
+        discountType: resolvedTotals.discountType,
+        discountValue: resolvedTotals.discountValue,
+        taxAmount: resolvedTotals.taxAmount,
+        totalAmount: resolvedTotals.totalAmount,
         status,
-        items,
+        items: items as Prisma.InputJsonValue | undefined,
         notes,
         terms
       }
@@ -155,7 +180,7 @@ export class OrdersController extends BaseController {
   delete = this.handleRequest(async (req: Request) => {
     const id = this.getParam(req, 'id');
     const ownershipFilter = await getOwnershipFilter(req, 'sales_data');
-    await findScopedOrThrow(prisma.order, id, ownershipFilter, 'Order');
+    await findScopedOrThrow<Order>(prisma.order, id, ownershipFilter, 'Order');
     return await prisma.order.delete({
       where: { id }
     });
@@ -164,20 +189,30 @@ export class OrdersController extends BaseController {
   duplicate = this.handleRequest(async (req: Request) => {
     const id = this.getParam(req, 'id');
     const ownershipFilter = await getOwnershipFilter(req, 'sales_data');
-    const order = await findScopedOrThrow<any>(prisma.order, id, ownershipFilter, 'Order');
+    const order = await findScopedOrThrow<Order>(prisma.order, id, ownershipFilter, 'Order');
 
     return await prisma.$transaction(async (tx) => {
       const newNumber = await getAndIncrementNextNumber('order', tx);
-      const { id: _id, createdAt: _c, updatedAt: _u, quotationId: _q, ...data } = order;
 
       return await tx.order.create({
         data: {
-          ...data,
           number: newNumber,
+          customerId: order.customerId,
+          customerName: order.customerName,
+          title: order.title,
+          subtotal: order.subtotal,
+          discount: order.discount,
+          discountType: order.discountType,
+          discountValue: order.discountValue,
+          taxAmount: order.taxAmount,
+          totalAmount: order.totalAmount,
+          items: (order.items as Prisma.InputJsonValue | undefined) ?? [],
+          notes: order.notes,
+          terms: order.terms,
           quotationId: null,
           status: 'Draft',
           issueDate: new Date(),
-          deliveryDate: (data.deliveryDate && data.deliveryDate !== '') ? new Date(data.deliveryDate) : null
+          deliveryDate: order.deliveryDate ? new Date(order.deliveryDate) : null
         }
       });
     });
@@ -185,9 +220,9 @@ export class OrdersController extends BaseController {
 
   fulfill = this.handleRequest(async (req: Request) => {
     const id = this.getParam(req, 'id');
-    const userId = (req as any).user?.id || null;
+    const userId = (req as AuthRequest).user?.id || null;
     const ownershipFilter = await getOwnershipFilter(req, 'sales_data');
-    await findScopedOrThrow(prisma.order, id, ownershipFilter, 'Order');
+    await findScopedOrThrow<Order>(prisma.order, id, ownershipFilter, 'Order');
 
     await prisma.$transaction(async (tx) => {
       // Atomic conditional transition guarantees a concurrent fulfill call cannot deduct stock twice
@@ -203,7 +238,7 @@ export class OrdersController extends BaseController {
       const order = await tx.order.findUnique({ where: { id } });
       if (!order) throw { status: 404, message: 'Order not found' };
 
-      const items = (Array.isArray(order.items) ? order.items : []) as any[];
+      const items = (Array.isArray(order.items) ? order.items : []) as SalesLineItemInput[];
       let fallbackWarehouseId: string | undefined;
 
       for (const item of items) {

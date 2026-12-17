@@ -2,7 +2,7 @@ const FORMULA_PREFIX = /^[\s]*[=+\-@\t\r]/;
 
 export function sanitizeCsvCell(value: unknown): string {
   if (value === null || value === undefined) return '""';
-  let str = String(value).replace(/\r?\n/g, ' ');
+  let str = String(value).replace(/[\r\n]+/g, ' ');
   if (FORMULA_PREFIX.test(str)) {
     str = `'${str}`;
   }
