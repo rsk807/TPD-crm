@@ -13,11 +13,13 @@ const FETCH_ERROR_THROTTLE_MS = 3000; // Network/fetch error throttle window
 
 let lastFetchErrorTime = 0;
 
-function getMessageKey(message: any): string {
+function getMessageKey(message: unknown): string {
   if (typeof message === 'string') return message.trim().toLowerCase();
   if (typeof message === 'number') return String(message);
   if (typeof message === 'object' && message !== null) {
-    if (message.message) return String(message.message).trim().toLowerCase();
+    if ('message' in message && (message as { message?: unknown }).message) {
+      return String((message as { message?: unknown }).message).trim().toLowerCase();
+    }
     try {
       return JSON.stringify(message).toLowerCase();
     } catch {
@@ -27,7 +29,7 @@ function getMessageKey(message: any): string {
   return String(message || '');
 }
 
-function shouldShowToast(message: any, type: string, data?: ExternalToast): { allow: boolean; id: string } {
+function shouldShowToast(message: unknown, type: string, data?: ExternalToast): { allow: boolean; id: string } {
   const key = getMessageKey(message);
   const now = Date.now();
   const fullKey = `${type}:${key}`;
@@ -69,32 +71,34 @@ const origInfo = sonnerToast.info;
 const origSuccess = sonnerToast.success;
 const origMessage = sonnerToast.message;
 
+type ToastMessage = Parameters<typeof origError>[0];
+
 // Patch sonnerToast singleton in-place so all existing imports throughout the app automatically benefit
-sonnerToast.error = (message: any, data?: ExternalToast) => {
+sonnerToast.error = (message: ToastMessage, data?: ExternalToast) => {
   const { allow, id } = shouldShowToast(message, 'error', data);
   if (!allow) return id;
   return origError(message, { id, ...data });
 };
 
-sonnerToast.warning = (message: any, data?: ExternalToast) => {
+sonnerToast.warning = (message: ToastMessage, data?: ExternalToast) => {
   const { allow, id } = shouldShowToast(message, 'warning', data);
   if (!allow) return id;
   return origWarning(message, { id, ...data });
 };
 
-sonnerToast.info = (message: any, data?: ExternalToast) => {
+sonnerToast.info = (message: ToastMessage, data?: ExternalToast) => {
   const { allow, id } = shouldShowToast(message, 'info', data);
   if (!allow) return id;
   return origInfo(message, { id, ...data });
 };
 
-sonnerToast.success = (message: any, data?: ExternalToast) => {
+sonnerToast.success = (message: ToastMessage, data?: ExternalToast) => {
   const { allow, id } = shouldShowToast(message, 'success', data);
   if (!allow) return id;
   return origSuccess(message, { id, ...data });
 };
 
-sonnerToast.message = (message: any, data?: ExternalToast) => {
+sonnerToast.message = (message: ToastMessage, data?: ExternalToast) => {
   const { allow, id } = shouldShowToast(message, 'message', data);
   if (!allow) return id;
   return origMessage(message, { id, ...data });

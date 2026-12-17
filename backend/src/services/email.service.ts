@@ -88,15 +88,16 @@ async function deliver(to: string, template: Template, context: DeliveryContext 
       headers: { Authorization: `Bearer ${apiKey()}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ from: from(), to: [to], subject: template.subject, html: template.html }),
     });
-    const result: any = await response.json();
+    const result = (await response.json()) as { id?: string; message?: string };
     if (!response.ok) throw new Error(result.message || `Resend returned ${response.status}`);
     resetDailyMetrics();
     metrics.sent++;
     metrics.lastEmailSent = new Date().toISOString();
     return { sent: true, provider: provider(), id: result.id };
-  } catch (error: any) {
-    await recordFailure(error.message, context);
-    return { sent: false, provider: provider(), reason: error.message };
+  } catch (error: unknown) {
+    const msg = error instanceof Error ? error.message : String(error);
+    await recordFailure(msg, context);
+    return { sent: false, provider: provider(), reason: msg };
   }
 }
 
@@ -118,12 +119,12 @@ export const emailService = {
     if (!verify) return { ...base, connected: true, verified: null };
     try {
       const response = await fetch('https://api.resend.com/domains', { headers: { Authorization: `Bearer ${apiKey()}` } });
-      const result: any = await response.json();
+      const result = (await response.json()) as { message?: string; data?: Array<{ name?: string; status?: string }> };
       if (!response.ok) throw new Error(result.message || `Resend returned ${response.status}`);
-      const configuredDomain = result.data?.find((item: any) => item.name === domain());
+      const configuredDomain = result.data?.find((item) => item.name === domain());
       return { ...base, connected: true, verified: configuredDomain?.status === 'verified', domainStatus: configuredDomain?.status || 'not_verified' };
-    } catch (error: any) {
-      return { ...base, connected: false, verified: false, reason: error.message };
+    } catch (error: unknown) {
+      return { ...base, connected: false, verified: false, reason: error instanceof Error ? error.message : String(error) };
     }
   },
 };

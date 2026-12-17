@@ -1,13 +1,8 @@
 import React, { useState, useEffect, useCallback } from "react";
-import { 
-  Plus, 
-  Percent, 
-  MoreVertical, 
-  Edit2, 
-  Trash2, 
-  BadgeCheck,
-  Search,
-  FileText,
+import {
+  Plus,
+  MoreVertical,
+  Edit2,
   Loader2,
   RefreshCcw
 } from "lucide-react";
@@ -61,7 +56,7 @@ export default function TaxRatesPage() {
       if (response.success) {
         setTaxRates(response.data);
       }
-    } catch (error) {
+    } catch {
       toast.error("Failed to load tax rates");
     } finally {
       setLoading(false);
@@ -108,7 +103,7 @@ export default function TaxRatesPage() {
           setIsDialogOpen(false);
         }
       }
-    } catch (error) {
+    } catch {
       toast.error("Operation failed");
     }
   };
@@ -121,7 +116,7 @@ export default function TaxRatesPage() {
         toast.success("Tax rate deleted");
         fetchTaxRates();
       }
-    } catch (error) {
+    } catch {
       toast.error("Failed to delete tax rate");
     }
   };

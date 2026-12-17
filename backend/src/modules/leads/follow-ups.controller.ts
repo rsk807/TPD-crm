@@ -61,7 +61,7 @@ export async function getOrCreateFollowUpTodoGroup(tx: any) {
 
 export class FollowUpsController extends BaseController {
   getByLeadId = this.handleRequest(async (req: Request) => {
-    const { leadId } = req.params;
+    const leadId = this.getParam(req, 'leadId');
     const ownershipFilter = await getOwnershipFilter(req, 'leads');
     await findScopedOrThrow(prisma.lead, leadId, ownershipFilter, 'Lead');
 
@@ -88,7 +88,7 @@ export class FollowUpsController extends BaseController {
   });
 
   create = this.handleRequest(async (req: Request) => {
-    const { leadId } = req.params;
+    const leadId = this.getParam(req, 'leadId');
     const { title, comment, scheduledAt, assignedTo, priority = 'Medium', reminderNotes } = req.body;
 
     if (!title || !title.trim()) {
@@ -242,7 +242,8 @@ export class FollowUpsController extends BaseController {
   });
 
   update = this.handleRequest(async (req: Request) => {
-    const { leadId, id } = req.params;
+    const leadId = this.getParam(req, 'leadId');
+    const id = this.getParam(req, 'id');
     const { title, comment, scheduledAt, assignedTo, priority } = req.body;
 
     const ownershipFilter = await getOwnershipFilter(req, 'leads');
@@ -389,7 +390,8 @@ export class FollowUpsController extends BaseController {
   });
 
   markComplete = this.handleRequest(async (req: Request) => {
-    const { leadId, id } = req.params;
+    const leadId = this.getParam(req, 'leadId');
+    const id = this.getParam(req, 'id');
 
     const ownershipFilter = await getOwnershipFilter(req, 'leads');
     const lead = await findScopedOrThrow<any>(prisma.lead, leadId, ownershipFilter, 'Lead');
@@ -482,7 +484,8 @@ export class FollowUpsController extends BaseController {
   });
 
   cancel = this.handleRequest(async (req: Request) => {
-    const { leadId, id } = req.params;
+    const leadId = this.getParam(req, 'leadId');
+    const id = this.getParam(req, 'id');
 
     const ownershipFilter = await getOwnershipFilter(req, 'leads');
     const lead = await findScopedOrThrow<any>(prisma.lead, leadId, ownershipFilter, 'Lead');

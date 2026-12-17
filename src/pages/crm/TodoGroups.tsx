@@ -1,25 +1,17 @@
 import { useNavigate } from "react-router-dom";
 import React, { useState, useEffect, useMemo } from "react";
-import { 
-  Plus, 
-  Search, 
+import {
+  Plus,
+  Search,
   MoreVertical,
   Edit2,
   Trash2,
-  Users as UsersIcon,
-  CheckSquare,
-  Columns,
-  Filter,
-  ChevronLeft,
-  ChevronRight,
-  Loader2,
-  Palette
+  Loader2
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { 
   Dialog, 
@@ -31,13 +23,6 @@ import {
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -78,7 +63,7 @@ export default function TodoGroups() {
     try {
       const res = await api.get("/todo-groups");
       if (res.success) setGroups(res.data);
-    } catch (error) {
+    } catch {
       toast.error("Failed to fetch groups");
     } finally {
       setLoading(false);
@@ -135,7 +120,7 @@ export default function TodoGroups() {
         setIsModalOpen(false);
         fetchGroups();
       }
-    } catch (error) {
+    } catch {
       toast.error("Failed to save group");
     } finally {
       setFormLoading(false);
@@ -157,7 +142,7 @@ export default function TodoGroups() {
       } else {
         toast.error(res.message || "Failed to delete group");
       }
-    } catch (error) {
+    } catch {
       toast.error("Failed to delete group");
     } finally {
       setDeleteLoading(false);

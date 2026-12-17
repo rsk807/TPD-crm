@@ -1,14 +1,11 @@
 import React, { useState, useEffect } from "react";
-import { 
+import {
   ChevronLeft,
   Save,
-  Package,
   Info,
   DollarSign,
   Layers,
   Activity,
-  AlertCircle,
-  Truck,
   Box
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -91,7 +88,7 @@ export default function ProductCreatePage() {
           warehouseId: res.data.warehouseId || ""
         });
       }
-    } catch (err) {
+    } catch {
       toast.error("Failed to load product details");
     } finally {
       setLoading(false);

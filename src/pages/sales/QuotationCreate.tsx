@@ -1,14 +1,12 @@
 import React, { useState, useEffect } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { 
-  ArrowLeft, 
-  Plus, 
-  Trash2, 
-  Save, 
-  Send, 
-  User, 
-  Calendar, 
-  FileText,
+import {
+  ArrowLeft,
+  Plus,
+  Trash2,
+  Save,
+  Send,
+  Calendar,
   DollarSign,
   Briefcase
 } from "lucide-react";
@@ -27,7 +25,6 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { api } from "@/lib/api";
 import { toast } from "sonner";
-import { cn } from "@/lib/utils";
 import { motion, AnimatePresence } from "framer-motion";
 
 interface LineItem {
@@ -198,7 +195,7 @@ export function QuotationCreatePage() {
         toast.success(`Successfully ${isEdit ? 'updated' : 'created'} quotation ${formData.number}.`);
         navigate('/sales/quotations');
       }
-    } catch (err) {
+    } catch {
       toast.error("Failed to save quotation. Please try again.");
     } finally {
       setLoading(false);

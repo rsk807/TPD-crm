@@ -1,15 +1,9 @@
 import React, { useState, useEffect, useCallback } from "react";
-import { 
-  Hash, 
-  Search, 
-  MoreVertical, 
-  RefreshCcw, 
-  Edit2, 
-  Trash2, 
-  Layers, 
-  Settings,
-  Columns,
-  PlayCircle,
+import {
+  MoreVertical,
+  RefreshCcw,
+  Edit2,
+  Layers,
   Loader2,
   Save
 } from "lucide-react";
@@ -61,7 +55,7 @@ export default function NumberSeriesPage() {
       if (response.success) {
         setSeries(response.data);
       }
-    } catch (error) {
+    } catch {
       toast.error("Failed to load number series");
     } finally {
       setLoading(false);
@@ -102,7 +96,7 @@ export default function NumberSeriesPage() {
           toast.error(response.message || "Failed to update series");
         }
       }
-    } catch (error) {
+    } catch {
       toast.error("Failed to update series");
     } finally {
       setSaving(false);

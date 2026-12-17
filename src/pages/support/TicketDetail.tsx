@@ -1,17 +1,15 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { useNavigate, useParams, Link } from "react-router-dom";
-import { 
-  ArrowLeft, 
-  Settings2, 
-  User, 
-  Building2, 
-  Clock, 
-  Calendar, 
-  ShieldAlert, 
-  Tag, 
-  Globe, 
-  CheckCircle2, 
-  History, 
+import {
+  ArrowLeft,
+  Settings2,
+  Building2,
+  Clock,
+  ShieldAlert,
+  Tag,
+  Globe,
+  CheckCircle2,
+  History,
   AlertTriangle,
   UserPlus,
   Trash2,
@@ -21,7 +19,6 @@ import {
   Loader2,
   Paperclip,
   Share2,
-  MoreHorizontal,
   Sparkles,
   FileText,
   Plus,
@@ -29,7 +26,7 @@ import {
   MessageSquare
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { 
@@ -77,7 +74,7 @@ export default function TicketDetailPage() {
         toast.error("Ticket not found");
         navigate('/support/tickets');
       }
-    } catch (error) {
+    } catch {
       toast.error("Failed to load ticket");
     } finally {
       setLoading(false);
@@ -91,7 +88,7 @@ export default function TicketDetailPage() {
         setUsers(response.data || []);
         registerGlobalEntities(response.data, 'user');
       }
-    } catch (error) {
+    } catch {
       console.error("Failed to load users");
     }
   };
@@ -104,7 +101,7 @@ export default function TicketDetailPage() {
         toast.success(`Ticket status updated to ${status}`);
         fetchTicket();
       }
-    } catch (error) {
+    } catch {
       toast.error("Failed to update status");
     } finally {
       setActionLoading(false);
@@ -119,7 +116,7 @@ export default function TicketDetailPage() {
         toast.success(`Priority set to ${priority}`);
         fetchTicket();
       }
-    } catch (error) {
+    } catch {
       toast.error("Failed to update priority");
     } finally {
       setActionLoading(false);
@@ -134,7 +131,7 @@ export default function TicketDetailPage() {
         toast.success("Assignee updated");
         fetchTicket();
       }
-    } catch (error) {
+    } catch {
       toast.error("Failed to assign agent");
     } finally {
       setActionLoading(false);
@@ -149,7 +146,7 @@ export default function TicketDetailPage() {
         toast.success("Ticket reopened successfully");
         fetchTicket();
       }
-    } catch (error) {
+    } catch {
       toast.error("Failed to reopen ticket");
     } finally {
       setActionLoading(false);
@@ -164,7 +161,7 @@ export default function TicketDetailPage() {
         toast.success("Ticket duplicated successfully");
         navigate(`/support/tickets/${response.data.id}`);
       }
-    } catch (error) {
+    } catch {
       toast.error("Failed to duplicate ticket");
     } finally {
       setActionLoading(false);
@@ -179,7 +176,7 @@ export default function TicketDetailPage() {
         toast.success("Internal note added");
         fetchTicket();
       }
-    } catch (error) {
+    } catch {
       toast.error("Failed to add note");
     }
   };
@@ -192,7 +189,7 @@ export default function TicketDetailPage() {
         toast.success(isCustomer ? "Customer message stored" : "Reply sent successfully");
         fetchTicket();
       }
-    } catch (error) {
+    } catch {
       toast.error("Failed to send message");
     }
   };
@@ -206,7 +203,7 @@ export default function TicketDetailPage() {
         toast.success("Ticket deleted");
         navigate('/support/tickets');
       }
-    } catch (error) {
+    } catch {
       toast.error("Failed to delete ticket");
     }
   };

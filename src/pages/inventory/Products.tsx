@@ -1,21 +1,19 @@
 import React, { useState, useEffect, useMemo } from "react";
-import { 
-  Plus, 
-  Search as SearchIcon, 
-  Download, 
+import {
+  Plus,
+  Search as SearchIcon,
+  Download,
   Package,
   Eye,
   Edit2,
   Trash2,
   MoreHorizontal,
-  ChevronRight,
   History,
   Box,
   LayoutGrid,
   Filter,
   Columns,
-  Layers,
-  ArrowRight
+  Layers
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { usePermission } from "@/lib/AuthContext";
@@ -110,7 +108,7 @@ export default function ProductsPage() {
       if (whRes.data) localStorage.setItem("inventory_warehouses", JSON.stringify(whRes.data));
       if (catRes.data) localStorage.setItem("inventory_categories", JSON.stringify(catRes.data));
 
-    } catch (error) {
+    } catch {
       toast.error("Failed to load inventory data");
     } finally {
       setLoading(false);
@@ -128,7 +126,7 @@ export default function ProductsPage() {
       toast.success("Product deleted successfully");
       setProductToDelete(null);
       fetchData();
-    } catch (error) {
+    } catch {
       toast.error("Failed to delete product");
     } finally {
       setDeleteLoading(false);

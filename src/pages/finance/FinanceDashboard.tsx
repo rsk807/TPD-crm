@@ -1,34 +1,22 @@
 import React, { useEffect, useState, useMemo, useCallback } from "react";
-import { 
-  ArrowUpRight, 
-  ArrowDownRight, 
-  TrendingUp, 
-  TrendingDown, 
-  Wallet, 
-  Clock, 
-  CheckCircle2, 
-  FileText, 
-  RefreshCcw, 
-  X, 
-  Search, 
-  ArrowUpCircle, 
-  ArrowDownCircle, 
-  Plus 
+import {
+  TrendingUp,
+  Clock,
+  FileText,
+  RefreshCcw,
+  Plus
 } from "lucide-react";
-import { 
-  BarChart, 
-  Bar, 
-  XAxis, 
-  YAxis, 
-  CartesianGrid, 
-  Tooltip, 
-  ResponsiveContainer, 
-  PieChart, 
-  Cell, 
-  Pie, 
-  Legend, 
-  AreaChart, 
-  Area 
+import {
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  ResponsiveContainer,
+  PieChart,
+  Cell,
+  Pie
 } from "recharts";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -41,14 +29,6 @@ import {
   TableHeader, 
   TableRow 
 } from "@/components/ui/table";
-import { Input } from "@/components/ui/input";
-import { 
-  Select, 
-  SelectContent, 
-  SelectItem, 
-  SelectTrigger, 
-  SelectValue 
-} from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
@@ -86,7 +66,7 @@ export default function FinanceDashboard() {
       if (ledgerRes.success && ledgerRes.data) {
         setLedgerEntries(ledgerRes.data.items || (Array.isArray(ledgerRes.data) ? ledgerRes.data : []));
       }
-    } catch (error) {
+    } catch {
       toast.error("Failed to load live finance statistics");
     } finally {
       setLoading(false);

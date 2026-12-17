@@ -1,5 +1,5 @@
-import { Request } from 'express';
 import { BaseController } from '../../controllers/base.controller.js';
+import { AuthRequest } from '../../middleware/auth.middleware.js';
 import prisma from '../../prisma/index.js';
 import { getOwnershipFilter } from '../../utils/auth-helper.js';
 import { isSuperRole, isAdminRole } from '../../permissions/index.js';
@@ -11,7 +11,7 @@ export class CRMController extends BaseController {
    * Everything the CRM dashboard renders. Scoped to what the caller is assigned,
    * so a sales rep sees their own book and a Super Admin sees the whole company.
    */
-  getDashboardStats = this.handleRequest(async (req: Request) => {
+  getDashboardStats = this.handleRequest(async (req: AuthRequest) => {
     const scope = await getOwnershipFilter(req, 'customers');
     const contactScope = await getOwnershipFilter(req, 'contacts');
 
@@ -23,15 +23,15 @@ export class CRMController extends BaseController {
     const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
     const endOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
 
-    const user = (req as any).user;
+    const user = req.user;
     const isSuper = isSuperRole(user?.roles || []);
     const isGlobalAdmin = isSuper || isAdminRole(user?.roles || []);
 
-    const followUpScope: any = isGlobalAdmin ? {} : {
+    const followUpScope = isGlobalAdmin ? {} : {
       OR: [
-        { assignedTo: user.id },
-        { createdBy: user.id },
-        { lead: { assignedUserId: user.id } }
+        { assignedTo: user!.id },
+        { createdBy: user!.id },
+        { lead: { assignedUserId: user!.id } }
       ]
     };
 

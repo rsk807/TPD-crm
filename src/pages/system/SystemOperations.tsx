@@ -1,22 +1,15 @@
 import React, { useState, useEffect, useCallback } from "react";
-import { 
-  Activity, 
-  Server, 
-  Database, 
-  ShieldCheck, 
-  AlertTriangle, 
-  RefreshCw, 
-  Trash2, 
-  CheckCircle2, 
-  Cpu, 
-  HardDrive, 
-  Lock, 
-  Bell, 
-  Layers, 
+import {
+  Activity,
+  Server,
+  Database,
+  ShieldCheck,
+  RefreshCw,
+  Trash2,
+  Lock,
+  Layers,
   FileText,
-  Clock,
   ArrowRight,
-  TrendingUp,
   Zap
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -50,7 +43,7 @@ export default function SystemOperations() {
       if (intRes.success) setIntegrity(intRes.data);
       if (authRes.success) setAuthHealth(authRes.data);
       if (emailRes.success) setEmailHealth(emailRes.data);
-    } catch (err) {
+    } catch {
       toast.error("Failed to load operations metrics");
     } finally {
       setLoading(false);
@@ -71,7 +64,7 @@ export default function SystemOperations() {
       } else {
         toast.error("Failed to clear cache");
       }
-    } catch (e) {
+    } catch {
       toast.error("Cache clearance failed");
     } finally {
       setClearingCache(false);

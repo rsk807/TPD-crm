@@ -114,10 +114,11 @@ export class InvoicesController extends BaseController {
   });
 
   getById = this.handleRequest(async (req: Request) => {
+    const id = this.getParam(req, 'id');
     const ownershipFilter = await getOwnershipFilter(req, 'sales_data');
     return await findScopedOrThrow(
       prisma.invoice,
-      req.params.id,
+      id,
       ownershipFilter,
       'Invoice',
       { include: { payments: { orderBy: { date: 'desc' } } } }
@@ -183,10 +184,11 @@ export class InvoicesController extends BaseController {
   });
 
   update = this.handleRequest(async (req: Request) => {
+    const id = this.getParam(req, 'id');
     const ownershipFilter = await getOwnershipFilter(req, 'sales_data');
     const invoice = await findScopedOrThrow<any>(
       prisma.invoice,
-      req.params.id,
+      id,
       ownershipFilter,
       'Invoice',
       { include: { payments: true } }
@@ -215,7 +217,7 @@ export class InvoicesController extends BaseController {
     const newBalance = roundMoney(newTotalAmount.minus(totalPaid));
 
     return await prisma.invoice.update({
-      where: { id: req.params.id },
+      where: { id },
       data: {
         number,
         customerId,
@@ -239,10 +241,11 @@ export class InvoicesController extends BaseController {
   });
 
   delete = this.handleRequest(async (req: Request) => {
+    const id = this.getParam(req, 'id');
     const ownershipFilter = await getOwnershipFilter(req, 'sales_data');
     const existing = await findScopedOrThrow<any>(
       prisma.invoice,
-      req.params.id,
+      id,
       ownershipFilter,
       'Invoice',
       { include: { payments: true } }
@@ -251,13 +254,13 @@ export class InvoicesController extends BaseController {
       throw { status: 400, message: 'Cannot delete an invoice with recorded payments. Void it instead.' };
     }
     return await prisma.invoice.delete({
-      where: { id: req.params.id }
+      where: { id }
     });
   });
 
   recordPayment = this.handleRequest(async (req: Request) => {
     const { amount, date, method, note, reference } = req.body || {};
-    const invoiceId = req.params.id;
+    const invoiceId = this.getParam(req, 'id');
     const ownershipFilter = await getOwnershipFilter(req, 'sales_data');
     await findScopedOrThrow(prisma.invoice, invoiceId, ownershipFilter, 'Invoice');
 
@@ -312,10 +315,11 @@ export class InvoicesController extends BaseController {
   });
 
   voidInvoice = this.handleRequest(async (req: Request) => {
+    const id = this.getParam(req, 'id');
     const ownershipFilter = await getOwnershipFilter(req, 'sales_data');
     const existing = await findScopedOrThrow<any>(
       prisma.invoice,
-      req.params.id,
+      id,
       ownershipFilter,
       'Invoice',
       { include: { payments: true } }
@@ -324,14 +328,15 @@ export class InvoicesController extends BaseController {
       throw { status: 400, message: 'Cannot void an invoice that has active payments. Refund payments first.' };
     }
     return await prisma.invoice.update({
-      where: { id: req.params.id },
+      where: { id },
       data: { status: 'void', balance: new Prisma.Decimal(0) }
     });
   });
 
   duplicate = this.handleRequest(async (req: Request) => {
+    const id = this.getParam(req, 'id');
     const ownershipFilter = await getOwnershipFilter(req, 'sales_data');
-    const original = await findScopedOrThrow<any>(prisma.invoice, req.params.id, ownershipFilter, 'Invoice');
+    const original = await findScopedOrThrow<any>(prisma.invoice, id, ownershipFilter, 'Invoice');
 
     return await prisma.$transaction(async (tx) => {
       const number = await getAndIncrementNextNumber('invoice', tx);
@@ -361,8 +366,9 @@ export class InvoicesController extends BaseController {
   });
 
   createFromOrder = this.handleRequest(async (req: Request) => {
+    const id = this.getParam(req, 'id');
     const ownershipFilter = await getOwnershipFilter(req, 'sales_data');
-    const order = await findScopedOrThrow<any>(prisma.order, req.params.id, ownershipFilter, 'Order');
+    const order = await findScopedOrThrow<any>(prisma.order, id, ownershipFilter, 'Order');
 
     return await prisma.$transaction(async (tx) => {
       const number = await getAndIncrementNextNumber('invoice', tx);

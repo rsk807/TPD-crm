@@ -1,29 +1,21 @@
-import React, { useState, useEffect, useCallback, useMemo } from "react";
-import { useNavigate, Link } from "react-router-dom";
-import { 
-  Plus, 
-  Search, 
-  Filter, 
-  Download, 
-  ShoppingCart, 
-  MoreVertical,
+import React, { useState, useEffect, useCallback } from "react";
+import { useNavigate } from "react-router-dom";
+import {
+  Plus,
+  Search,
+  Download,
+  ShoppingCart,
   Eye,
   FileText,
   Trash2,
-  Calendar,
   MoreHorizontal,
-  LayoutDashboard,
   Package,
   Truck,
   CheckCircle,
-  XCircle,
-  Clock,
-  ChevronRight,
   Columns,
   RefreshCw,
   Copy,
   Ban,
-  ArrowUpDown,
   Edit,
   FileCheck
 } from "lucide-react";
@@ -44,13 +36,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuGroup
 } from "@/components/ui/dropdown-menu";
-import { 
-  Select, 
-  SelectContent, 
-  SelectItem, 
-  SelectTrigger, 
-  SelectValue 
-} from "@/components/ui/select";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
 import { api } from "@/lib/api";
@@ -109,7 +94,7 @@ export default function OrdersPage() {
         setOrders(res.data.items || []);
         setPagination(res.data.pagination);
       }
-    } catch (err) {
+    } catch {
       toast.error("Failed to fetch orders.");
     } finally {
       setLoading(false);
@@ -141,7 +126,7 @@ export default function OrdersPage() {
       } else {
         toast.error(res.message || "Failed to delete.");
       }
-    } catch (err) {
+    } catch {
       toast.error("Failed to delete.");
     } finally {
       setDeleteLoading(false);
@@ -155,7 +140,7 @@ export default function OrdersPage() {
         toast.success("Order duplicated.");
         fetchOrders();
       }
-    } catch (err) {
+    } catch {
       toast.error("Failed to duplicate.");
     }
   };
@@ -167,7 +152,7 @@ export default function OrdersPage() {
          toast.success("Order cancelled.");
          fetchOrders();
        }
-    } catch (err) {
+    } catch {
        toast.error("Failed to cancel.");
     }
   };

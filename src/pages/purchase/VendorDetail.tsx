@@ -1,27 +1,23 @@
 import React, { useState, useEffect } from "react";
 import { useParams, useNavigate, useSearchParams } from "react-router-dom";
-import { 
-  Building2, 
-  Mail, 
-  Phone, 
-  Globe, 
-  MapPin, 
-  Hash, 
-  Clock, 
-  CreditCard, 
+import {
+  Building2,
+  Mail,
+  Phone,
+  Globe,
+  MapPin,
+  Hash,
+  Clock,
+  CreditCard,
   ArrowLeft,
   Edit2,
   FileText,
-  History,
   TrendingUp,
   AlertCircle,
   CheckCircle2,
-  Calendar,
   ExternalLink,
   Plus,
-  RefreshCcw,
-  Settings,
-  UserCheck
+  RefreshCcw
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";

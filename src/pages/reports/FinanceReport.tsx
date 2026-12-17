@@ -1,15 +1,8 @@
-import React, { useState, useEffect, useCallback, useMemo } from "react";
-import { 
-  BarChart3, 
-  Calendar, 
-  Download, 
-  TrendingUp, 
-  DollarSign, 
-  CreditCard, 
-  Briefcase, 
-  Clock, 
-  CheckCircle2, 
-  AlertCircle, 
+import React, { useState, useEffect, useCallback } from "react";
+import {
+  BarChart3,
+  Calendar,
+  Download,
   RefreshCcw,
   X
 } from "lucide-react";
@@ -60,7 +53,7 @@ export default function FinanceReport() {
       if (res.success && res.data) {
         setReportData(res.data);
       }
-    } catch (error) {
+    } catch {
       toast.error("Failed to load financial statement from database");
     } finally {
       setLoading(false);

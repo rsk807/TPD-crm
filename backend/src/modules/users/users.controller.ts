@@ -136,7 +136,7 @@ export class UsersController extends BaseController {
 
   getById = this.handleRequest(async (req: Request) => {
     return await prisma.user.findUnique({
-      where: { id: req.params.id },
+      where: { id: this.getParam(req, 'id') },
       select: {
         ...USER_SELECT,
         roles: true,
@@ -208,7 +208,7 @@ export class UsersController extends BaseController {
 
   update = this.handleRequest(async (req: Request) => {
     const { password, roleIds } = req.body;
-    const targetId = req.params.id;
+    const targetId = this.getParam(req, 'id');
     await assertCanTouchTargetUser(req, targetId);
     const updateData: any = pickWritable(req.body);
     if (typeof updateData.email === 'string') {
@@ -270,7 +270,7 @@ export class UsersController extends BaseController {
   });
 
   delete = this.handleRequest(async (req: Request) => {
-    const targetId = req.params.id;
+    const targetId = this.getParam(req, 'id');
     if ((req as AuthRequest).user?.id === targetId) {
       fail(HttpStatus.BAD_REQUEST, 'You cannot delete your own account.');
     }

@@ -1,16 +1,15 @@
 import React, { useState, useEffect } from "react";
-import { 
-  ArrowLeft, 
-  Save, 
-  Upload, 
-  FileText, 
-  DollarSign, 
-  Calendar as CalendarIcon, 
-  Tag, 
-  CreditCard, 
-  User, 
+import {
+  ArrowLeft,
+  Save,
+  Upload,
+  FileText,
+  DollarSign,
+  Calendar as CalendarIcon,
+  Tag,
+  CreditCard,
   FileCheck,
-  Trash2, 
+  Trash2,
   Building2
 } from "lucide-react";
 import { useNavigate, useParams } from "react-router-dom";
@@ -118,7 +117,7 @@ export default function ExpenseCreatePage() {
             }
           }
         }
-      } catch (err) {
+      } catch {
         toast.error("Failed to load expense form dependencies");
       }
     };
@@ -128,14 +127,24 @@ export default function ExpenseCreatePage() {
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setReceiptBase64(reader.result as string);
-        toast.success("Receipt uploaded successfully");
-      };
-      reader.readAsDataURL(file);
+    if (!file) return;
+    const allowedTypes = new Set(["image/png", "image/jpeg", "image/webp", "application/pdf"]);
+    if (file.type && !allowedTypes.has(file.type)) {
+      toast.error("Only PNG, JPEG, WebP images or PDF receipts are allowed");
+      e.target.value = "";
+      return;
     }
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error("Receipt file exceeds the 5 MB limit");
+      e.target.value = "";
+      return;
+    }
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      setReceiptBase64(reader.result as string);
+      toast.success("Receipt uploaded successfully");
+    };
+    reader.readAsDataURL(file);
   };
 
   const removeReceipt = () => {

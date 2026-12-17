@@ -25,16 +25,23 @@ export const authMiddleware = async (req: AuthRequest, res: Response, next: Next
   const token = authHeader.split(' ')[1];
 
   try {
-    const decoded = jwt.verify(token, config.jwt.secret) as any;
+    const decoded = jwt.verify(token, config.jwt.secret) as jwt.JwtPayload & {
+      id?: string;
+      email?: string;
+      roles?: string[];
+    };
+    if (!decoded?.id) {
+      return sendResponse(res, HttpStatus.UNAUTHORIZED, 'Invalid token payload');
+    }
     req.user = {
       id: decoded.id,
-      email: decoded.email,
-      roles: decoded.roles || [],
+      email: decoded.email || '',
+      roles: Array.isArray(decoded.roles) ? decoded.roles : [],
     };
     const activeUser = await loadAuthorization(req);
     if (!activeUser) return sendResponse(res, HttpStatus.UNAUTHORIZED, 'Account is inactive or no longer exists');
     next();
-  } catch (error) {
+  } catch {
     return sendResponse(res, HttpStatus.UNAUTHORIZED, 'Invalid or expired token');
   }
 };

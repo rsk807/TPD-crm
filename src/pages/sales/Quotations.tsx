@@ -1,10 +1,9 @@
-import React, { useState, useEffect, useMemo } from "react";
-import { 
-  Plus, 
-  Search, 
-  Filter, 
-  Download, 
-  FileText, 
+import React, { useState, useEffect } from "react";
+import {
+  Plus,
+  Search,
+  Download,
+  FileText,
   Eye,
   Edit2,
   Trash2,
@@ -12,11 +11,7 @@ import {
   MoreHorizontal,
   Columns,
   Clock,
-  ExternalLink,
-  ChevronLeft,
-  ChevronRight,
-  ArrowUpDown,
-  CheckCircle2
+  ArrowUpDown
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { usePermission } from "@/lib/AuthContext";
@@ -121,7 +116,7 @@ export default function QuotationsPage() {
       } else {
         toast.error(res.message || "Failed to delete.");
       }
-    } catch (err) {
+    } catch {
       toast.error("Failed to delete.");
     } finally {
       setDeleteLoading(false);

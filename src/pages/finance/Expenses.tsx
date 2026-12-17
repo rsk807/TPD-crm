@@ -1,39 +1,32 @@
 import React, { useState, useEffect, useMemo, useCallback } from "react";
-import { 
-  Plus, 
-  Search as SearchIcon, 
-  Filter, 
-  Download, 
-  MoreVertical, 
-  FileText, 
-  ChevronLeft, 
-  ChevronRight, 
-  Eye, 
-  Edit2, 
-  Trash2, 
-  Columns, 
-  X, 
-  FileSpreadsheet, 
-  FileJson, 
-  User, 
-  Calendar as CalendarIcon, 
-  Tag, 
-  CheckCircle2, 
-  AlertCircle, 
-  CreditCard 
+import {
+  Plus,
+  Search as SearchIcon,
+  Filter,
+  Download,
+  FileText,
+  Edit2,
+  Trash2,
+  Columns,
+  X,
+  FileSpreadsheet,
+  FileJson,
+  Calendar as CalendarIcon,
+  CheckCircle2,
+  AlertCircle,
+  CreditCard
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Label } from "@/components/ui/label";
-import { 
-  DropdownMenu, 
-  DropdownMenuContent, 
-  DropdownMenuItem, 
-  DropdownMenuTrigger, 
-  DropdownMenuSeparator, 
-  DropdownMenuCheckboxItem 
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+  DropdownMenuCheckboxItem
 } from "@/components/ui/dropdown-menu";
 import { Card } from "@/components/ui/card";
 import { DataPagination } from "@/components/common/DataPagination";
@@ -143,7 +136,7 @@ export default function ExpensesPage() {
       if (categoriesRes.success && categoriesRes.data) {
         setActiveCategories(Array.isArray(categoriesRes.data) ? categoriesRes.data : []);
       }
-    } catch (err) {
+    } catch {
       toast.error("Failed to load expenses from database");
     } finally {
       setLoading(false);
@@ -207,6 +200,8 @@ export default function ExpensesPage() {
   };
 
   const handleApprove = async (id: string) => {
+    if (actionLoading) return;
+    setActionLoading(true);
     try {
       const res = await api.post(`/expenses/${id}/approve`, {});
       if (res.success) {
@@ -215,8 +210,10 @@ export default function ExpensesPage() {
       } else {
         toast.error(res.message || "Failed to approve expense");
       }
-    } catch (err) {
+    } catch {
       toast.error("Error approving expense");
+    } finally {
+      setActionLoading(false);
     }
   };
 
@@ -260,6 +257,7 @@ export default function ExpensesPage() {
       a.href = url;
       a.download = `expenses_export_${new Date().toISOString().split('T')[0]}.json`;
       a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
     }
     toast.success(`Exported as ${type.toUpperCase()}`);
   };

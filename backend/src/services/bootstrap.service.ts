@@ -164,10 +164,9 @@ export async function bootstrapAdminUser(options: BootstrapOptions = {}): Promis
     // -------------------------------------------------------------
     // Case B: Admin User exists -> Verify & Repair Account State
     // -------------------------------------------------------------
-    let wasRepaired = false;
     let roleRestored = false;
     let passwordReset = false;
-    const updateData: Record<string, any> = {};
+    const updateData: Record<string, unknown> = {};
 
     // 1. Check account status & active flags
     if (!existingUser.isActive || !existingUser.loginAccess || existingUser.deletedAt || existingUser.status !== 'Active') {
@@ -176,7 +175,6 @@ export async function bootstrapAdminUser(options: BootstrapOptions = {}): Promis
       updateData.status = 'Active';
       updateData.deletedAt = null;
       details.push('Restored active status and login access');
-      wasRepaired = true;
     }
 
     // 2. Check role assignment
@@ -189,7 +187,6 @@ export async function bootstrapAdminUser(options: BootstrapOptions = {}): Promis
         connect: [{ id: superAdminRole.id }],
       };
       details.push(`Repaired missing Super Admin role assignment (${superAdminRole.name})`);
-      wasRepaired = true;
       roleRestored = true;
     }
 
@@ -225,7 +222,6 @@ export async function bootstrapAdminUser(options: BootstrapOptions = {}): Promis
     if (shouldResetPassword) {
       updateData.password = await bcrypt.hash(adminPassword, 10);
       details.push('Repaired password hash to match configured ADMIN_PASSWORD');
-      wasRepaired = true;
       passwordReset = true;
     }
 
@@ -305,8 +301,8 @@ export async function bootstrapAdminUser(options: BootstrapOptions = {}): Promis
       action: 'VERIFIED',
       details: ['Admin account is active and verified with valid role assignment'],
     };
-  } catch (error: any) {
-    console.error(`[Bootstrap] Error verifying administrator account:`, error?.message || error);
+  } catch (error: unknown) {
+    console.error(`[Bootstrap] Error verifying administrator account:`, error instanceof Error ? error.message : error);
     throw error;
   }
 }

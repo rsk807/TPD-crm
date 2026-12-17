@@ -2,7 +2,6 @@ import React, { useState } from "react";
 import {
   Dialog,
   DialogContent,
-  DialogHeader,
   DialogTitle,
   DialogDescription,
   DialogFooter,
@@ -56,8 +55,8 @@ export function CreateDepartmentDialog({
       } else {
         toast.error(res.error || res.message || "Failed to create department");
       }
-    } catch (err: any) {
-      toast.error(err.message || "An error occurred while creating department");
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "An error occurred while creating department");
     } finally {
       setSubmitting(false);
     }

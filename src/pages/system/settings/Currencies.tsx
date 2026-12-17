@@ -1,17 +1,11 @@
 import React, { useState, useEffect, useCallback } from "react";
-import { 
-  Plus, 
-  Search, 
-  MoreVertical, 
-  RefreshCcw, 
-  Edit2, 
-  Trash2, 
-  Globe, 
-  DollarSign, 
-  Euro, 
-  BadgeCheck,
-  Filter,
-  Columns,
+import {
+  Plus,
+  Search,
+  MoreVertical,
+  RefreshCcw,
+  Edit2,
+  Globe,
   Loader2
 } from "lucide-react";
 import { 
@@ -68,7 +62,7 @@ export default function CurrenciesPage() {
       if (response.success) {
         setCurrencies(response.data);
       }
-    } catch (error) {
+    } catch {
       toast.error("Failed to load currencies");
     } finally {
       setLoading(false);
@@ -121,7 +115,7 @@ export default function CurrenciesPage() {
           setIsDialogOpen(false);
         }
       }
-    } catch (error) {
+    } catch {
       toast.error("Operation failed");
     }
   };
@@ -134,7 +128,7 @@ export default function CurrenciesPage() {
         toast.success("Currency deleted");
         fetchCurrencies();
       }
-    } catch (error) {
+    } catch {
       toast.error("Failed to delete currency");
     }
   };

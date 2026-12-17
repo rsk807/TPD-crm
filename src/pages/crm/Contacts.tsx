@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from "react";
-import { 
-  Plus, 
-  Search, 
+import {
+  Plus,
+  Search,
   MoreVertical,
   Edit2,
   Trash2,
@@ -19,8 +19,6 @@ import {
   MapPin,
   FileText,
   Briefcase,
-  Star,
-  MessageSquare,
   Archive,
   Send,
   Clock,
@@ -33,16 +31,12 @@ import { Input } from "@/components/ui/input";
 import { Card } from "@/components/ui/card";
 import { DataPagination } from "@/components/common/DataPagination";
 import { Badge } from "@/components/ui/badge";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { cn } from "@/lib/utils";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
-import { 
-  Dialog, 
-  DialogContent, 
-  DialogHeader, 
-  DialogTitle, 
-  DialogFooter,
-  DialogDescription,
+import {
+  Dialog,
+  DialogContent,
   DialogTrigger
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
@@ -63,7 +57,6 @@ import {
   DropdownMenuCheckboxItem,
   DropdownMenuGroup
 } from "@/components/ui/dropdown-menu";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import { toast } from "sonner";
@@ -179,7 +172,7 @@ export default function ContactsPage() {
       } else {
         setContacts([]);
       }
-    } catch (error) {
+    } catch {
       toast.error("Failed to fetch contacts");
       setContacts([]);
     } finally {
@@ -299,7 +292,7 @@ export default function ContactsPage() {
       } else {
         toast.error(res.message || "Failed to delete contact");
       }
-    } catch (error) {
+    } catch {
       toast.error("Failed to delete contact");
     } finally {
       setDeleteLoading(false);

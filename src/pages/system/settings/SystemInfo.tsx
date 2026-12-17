@@ -1,16 +1,13 @@
 import React, { useState, useEffect } from "react";
-import { 
-  Cpu, 
-  HardDrive, 
-  Info, 
-  ShieldCheck, 
-  RefreshCcw, 
+import {
+  Info,
+  ShieldCheck,
+  RefreshCcw,
   Terminal,
   Database,
   Cloud,
   CheckCircle2,
-  Clock,
-  Server
+  Clock
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";

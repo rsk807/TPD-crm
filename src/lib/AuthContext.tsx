@@ -8,11 +8,13 @@ import { api } from "./api";
  */
 const SUPER_ROLES = ['super admin'];
 
-export function isSuperAdmin(u: { roles?: any[]; role?: string; isSuperAdmin?: boolean } | null): boolean {
+type RoleEntry = string | { id?: string; name?: string };
+
+export function isSuperAdmin(u: { roles?: RoleEntry[]; role?: string; isSuperAdmin?: boolean } | null): boolean {
   if (!u) return false;
   if (u.isSuperAdmin) return true;
   return (u.roles ?? [])
-    .map((r: any) => (typeof r === 'string' ? r : r?.name ?? '').toLowerCase())
+    .map((r) => (typeof r === 'string' ? r : r?.name ?? '').toLowerCase())
     .some(n => SUPER_ROLES.includes(n));
 }
 
@@ -28,12 +30,12 @@ interface User {
   designation?: string | null;
   timezone?: string | null;
   employeeCode?: string | null;
-  roles: any[];
+  roles: RoleEntry[];
   role: string;
   isSuperAdmin?: boolean;
   permissions?: string[];
-  department?: any;
-  location?: any;
+  department?: { id?: string; name?: string } | null;
+  location?: { id?: string; name?: string } | null;
   createdAt?: string;
 }
 
@@ -41,7 +43,7 @@ interface AuthContextType {
   user: User | null;
   loading: boolean;
   isAdmin: boolean;
-  login: (credentials: any) => Promise<boolean>;
+  login: (credentials: { email: string; password: string }) => Promise<boolean>;
   logout: () => Promise<void>;
   updateUser: (updatedFields: Partial<User>) => void;
   refreshUser: () => Promise<void>;
@@ -88,8 +90,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     checkAuth();
 
-    const handleProfileUpdated = (event: any) => {
-      const detail = event.detail;
+    const handleProfileUpdated = (event: Event) => {
+      const detail = (event as CustomEvent<Partial<User> & { id?: string }>).detail;
       if (detail && detail.id) {
         setUser(prev => {
           if (!prev || prev.id !== detail.id) return prev;
@@ -130,7 +132,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await checkAuth();
   };
 
-  const login = async (credentials: any) => {
+  const login = async (credentials: { email: string; password: string }) => {
     try {
       const response = await api.post('/auth/login', credentials);
       if (response.success && response.data.token) {
@@ -157,7 +159,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const getNormalizedRoles = (u: User | null) =>
-    u?.roles?.map((r: any) => (typeof r === 'string' ? r : r.name).toLowerCase()) || [];
+    u?.roles?.map((r) => (typeof r === 'string' ? r : r.name || '').toLowerCase()) || [];
 
   const admin = isSuperAdmin(user);
 

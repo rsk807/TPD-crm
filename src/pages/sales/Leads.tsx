@@ -1,39 +1,28 @@
 import React, { useState, useEffect, useMemo } from "react";
-import { 
-  Plus, 
-  Search, 
-  Filter, 
-  Download, 
-  LayoutGrid, 
-  List, 
+import {
+  Plus,
+  Search,
+  Filter,
+  Download,
+  LayoutGrid,
+  List,
   MoreVertical,
   MoreHorizontal,
   Target,
   TrendingUp,
   CreditCard,
   User,
-  Calendar,
-  ChevronDown,
   Trash2,
   Edit2,
   CheckCircle2,
   Eye,
-  Building2,
-  Phone,
-  FileText,
   XCircle,
-  Clock,
   Briefcase,
-  ExternalLink,
   Loader2,
-  ChevronRight,
-  Zap,
   ArrowRight,
-  GripVertical,
   Globe,
   MessageSquare,
-  Check,
-  X
+  Check
 } from "lucide-react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth, usePermission, isSuperAdmin } from "@/lib/AuthContext";
@@ -53,10 +42,10 @@ import {
   DropdownMenuSeparator,
   DropdownMenuGroup
 } from "@/components/ui/dropdown-menu";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { cn } from "@/lib/utils";
 import { ColumnVisibilityDropdown } from "@/components/shared/ColumnVisibilityDropdown";
-import { resolveUserDisplay, registerGlobalEntities, sanitizeTimelineText, formatStructuredActivity, getActiveUsers } from "@/lib/resolvers";
+import { resolveUserDisplay, registerGlobalEntities, sanitizeTimelineText, getActiveUsers } from "@/lib/resolvers";
 import { DataPagination } from "@/components/common/DataPagination";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { 
@@ -79,8 +68,7 @@ import {
   useSensors,
   DragStartEvent,
   DragOverEvent,
-  DragEndEvent,
-  defaultDropAnimationSideEffects,
+  DragEndEvent
 } from "@dnd-kit/core";
 import {
   arrayMove,
@@ -177,7 +165,7 @@ export default function LeadsPage() {
           owner: parsed.owner !== undefined ? parsed.owner : true,
           status: parsed.status !== undefined ? parsed.status : true,
         };
-      } catch (e) {}
+      } catch {}
     }
     return {
       name: true,
@@ -238,7 +226,7 @@ export default function LeadsPage() {
       if (response.success && response.data) {
         setLeads(response.data.items || []);
       }
-    } catch (error) {
+    } catch {
       toast.error("Failed to fetch opportunities");
     } finally {
       setLoading(false);
@@ -331,7 +319,7 @@ export default function LeadsPage() {
       } else {
         toast.error("Failed to assign leads");
       }
-    } catch (error) {
+    } catch {
       toast.error("An error occurred during bulk assignment");
     }
   };
@@ -350,7 +338,7 @@ export default function LeadsPage() {
       } else {
         toast.error("Failed to update status");
       }
-    } catch (error) {
+    } catch {
       toast.error("An error occurred during stage update");
     }
   };
@@ -378,7 +366,7 @@ export default function LeadsPage() {
       } else {
         toast.error("Failed to delete leads");
       }
-    } catch (error) {
+    } catch {
       toast.error("An error occurred during deletion");
     } finally {
       setDeleteLoading(false);
@@ -444,7 +432,7 @@ export default function LeadsPage() {
         setLeads(prev => prev.map(l => l.id === leadId ? { ...l, pipelineStage: newStage, sortOrder: 0 } : l));
         toast.success(`Opportunity moved to ${newStage}`);
       }
-    } catch (error) {
+    } catch {
       toast.error("Failed to update opportunity stage");
     }
   };
@@ -466,7 +454,7 @@ export default function LeadsPage() {
       } else {
         toast.error(response.message || "Failed to delete opportunity");
       }
-    } catch (error) {
+    } catch {
       toast.error("Failed to delete opportunity");
     } finally {
       setDeleteLoading(false);
@@ -549,7 +537,7 @@ export default function LeadsPage() {
         sortOrder: newOrder
       });
       toast.success("Pipeline updated");
-    } catch (error) {
+    } catch {
       toast.error("Failed to sync pipeline");
       fetchLeads(); // Revert on failure
     }

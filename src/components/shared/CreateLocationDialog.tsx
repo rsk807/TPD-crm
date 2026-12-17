@@ -2,7 +2,6 @@ import React, { useState } from "react";
 import {
   Dialog,
   DialogContent,
-  DialogHeader,
   DialogTitle,
   DialogDescription,
   DialogFooter,
@@ -72,8 +71,8 @@ export function CreateLocationDialog({
       } else {
         toast.error(res.error || res.message || "Failed to create location");
       }
-    } catch (err: any) {
-      toast.error(err.message || "An error occurred while creating location");
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "An error occurred while creating location");
     } finally {
       setSubmitting(false);
     }

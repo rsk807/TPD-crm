@@ -1,10 +1,8 @@
 import React, { useState, useEffect, useMemo } from "react";
-import { 
-  Plus, 
-  Search, 
-  CheckCircle2, 
-  Circle, 
-  Clock, 
+import {
+  Plus,
+  Search,
+  CheckCircle2,
   MoreVertical,
   Calendar,
   LayoutList,
@@ -12,14 +10,11 @@ import {
   Filter,
   ChevronDown,
   ChevronRight,
-  AlertCircle,
-  Flag,
   Trash2,
   Edit2,
   User,
   Clock3,
   Check,
-  X,
   Loader2,
   RotateCcw,
   PlayCircle,
@@ -27,7 +22,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -49,14 +44,12 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
-import { 
+import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-  DropdownMenuSeparator,
-  DropdownMenuGroup,
-  DropdownMenuLabel
+  DropdownMenuSeparator
 } from "@/components/ui/dropdown-menu";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { toast } from "sonner";
@@ -119,7 +112,7 @@ export default function CRM_Todos() {
       if (usersRes.success) {
         setUsers(Array.isArray(usersRes.data) ? usersRes.data : (usersRes.data?.items || []));
       }
-    } catch (error) {
+    } catch {
       if (!isSilent) toast.error("Failed to fetch tasks");
     } finally {
       if (!isSilent) setLoading(false);
@@ -298,7 +291,7 @@ export default function CRM_Todos() {
       } else {
         toast.error(res.message || "Failed to delete task");
       }
-    } catch (error) {
+    } catch {
       toast.error("Failed to delete task");
     } finally {
       setDeleteLoading(false);

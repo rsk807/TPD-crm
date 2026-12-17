@@ -1,16 +1,11 @@
 import React, { useState, useEffect, useCallback } from "react";
-import { 
-  Search, 
-  FileEdit, 
-  Trash2, 
-  Mail, 
-  Tag, 
-  Variable, 
+import {
+  Search,
+  FileEdit,
+  Mail,
+  Variable,
   Database,
-  Filter,
-  Columns,
   MoreVertical,
-  ChevronRight,
   Loader2,
   RefreshCcw,
   Save
@@ -62,7 +57,7 @@ export default function EmailTemplatesPage() {
       if (response.success) {
         setTemplates(response.data);
       }
-    } catch (error) {
+    } catch {
       toast.error("Failed to load templates");
     } finally {
       setLoading(false);
@@ -95,7 +90,7 @@ export default function EmailTemplatesPage() {
           setIsDialogOpen(false);
         }
       }
-    } catch (error) {
+    } catch {
       toast.error("Failed to update template");
     } finally {
       setSaving(false);

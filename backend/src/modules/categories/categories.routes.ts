@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { CategoryController } from './categories.controller.js';
-import { checkPermissions, checkAnyPermission } from '../../middleware/auth.middleware.js';
+import { checkPermissions } from '../../middleware/auth.middleware.js';
 
 const router = Router();
 const controller = new CategoryController();

@@ -13,7 +13,7 @@ export class CategoryController extends BaseController {
 
   getById = this.handleRequest(async (req: Request) => {
     return await prisma.category.findUnique({
-      where: { id: req.params.id }
+      where: { id: this.getParam(req, 'id') }
     });
   });
 
@@ -27,14 +27,14 @@ export class CategoryController extends BaseController {
   update = this.handleRequest(async (req: Request) => {
     const { name, type, description, isActive } = req.body;
     return await prisma.category.update({
-      where: { id: req.params.id },
+      where: { id: this.getParam(req, 'id') },
       data: { name, type, description, isActive }
     });
   });
 
   delete = this.handleRequest(async (req: Request) => {
     return await prisma.category.delete({
-      where: { id: req.params.id }
+      where: { id: this.getParam(req, 'id') }
     });
   });
 }

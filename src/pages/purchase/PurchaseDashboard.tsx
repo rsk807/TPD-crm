@@ -1,45 +1,31 @@
 import React, { useState, useEffect, useMemo, useCallback } from "react";
-import { 
-  BarChart3, 
-  TrendingUp, 
-  ShoppingCart, 
-  Receipt, 
-  AlertCircle, 
-  Clock, 
+import {
+  BarChart3,
+  TrendingUp,
+  ShoppingCart,
+  Receipt,
+  AlertCircle,
+  Clock,
   DollarSign,
-  ArrowUpRight,
-  TrendingDown,
-  Info,
-  Calendar,
-  MoreVertical,
-  Plus,
-  Search,
   Package,
-  ChevronRight,
   ArrowRight,
-  FileText,
   UserCheck,
   RefreshCw,
   Download,
-  Filter,
-  X
+  Filter
 } from "lucide-react";
-import { 
-  XAxis, 
-  YAxis, 
-  CartesianGrid, 
-  Tooltip as RechartsTooltip, 
-  ResponsiveContainer, 
-  AreaChart, 
-  Area,
-  BarChart,
-  Bar,
-  Cell
+import {
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip as RechartsTooltip,
+  ResponsiveContainer,
+  AreaChart,
+  Area
 } from "recharts";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { cn } from "@/lib/utils";
 import { api } from "@/lib/api";
 import { downloadCsv } from "@/lib/spreadsheet";

@@ -1,25 +1,22 @@
 import React, { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
-import { 
-  ArrowLeft, 
-  Printer, 
-  Download, 
-  MoreHorizontal, 
-  Receipt, 
-  Building2, 
-  Calendar as CalendarIcon, 
-  Mail, 
-  FileText, 
-  Package, 
-  History, 
-  CheckCircle2, 
-  AlertCircle, 
-  ArrowRight,
+import {
+  ArrowLeft,
+  Printer,
+  Download,
+  MoreHorizontal,
+  Receipt,
+  Building2,
+  Mail,
+  FileText,
+  Package,
+  History,
+  CheckCircle2,
+  AlertCircle,
   CreditCard,
   Edit2,
   Trash2,
   ExternalLink,
-  Clock,
   User as UserIcon,
   Ban
 } from "lucide-react";
@@ -34,20 +31,18 @@ import {
   DropdownMenuTrigger 
 } from "@/components/ui/dropdown-menu";
 import { Separator } from "@/components/ui/separator";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { format } from "date-fns";
 import { cn } from "@/lib/utils";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
-import { 
-    Dialog,
-    DialogContent,
-    DialogDescription,
-    DialogFooter,
-    DialogHeader,
-    DialogTitle,
-    DialogTrigger,
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
@@ -77,7 +72,7 @@ export default function BillViewPage() {
       const response = await api.get(`/purchase/bills/${id}`);
       setBill(response.data);
       setPaymentData(prev => ({ ...prev, amount: response.data.balance }));
-    } catch (error) {
+    } catch {
       toast.error("Failed to load Bill details");
       navigate("/purchase/bills");
     } finally {

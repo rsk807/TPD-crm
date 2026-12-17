@@ -1,16 +1,12 @@
-import React, { useEffect, useState, useMemo } from "react";
-import { 
-  Plus, 
-  Search, 
-  Key, 
-  Filter, 
-  Trash2, 
-  Edit2, 
+import React, { useEffect, useState } from "react";
+import {
+  Plus,
+  Search,
+  Filter,
+  Trash2,
+  Edit2,
   Lock,
-  MoreVertical,
   Columns,
-  Check,
-  X,
   AlertTriangle,
   Info,
   Calendar,
@@ -28,14 +24,13 @@ import { Button } from "@/components/ui/button";
 import { DataPagination } from "@/components/common/DataPagination";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { 
-    DropdownMenu, 
-    DropdownMenuContent, 
-    DropdownMenuItem, 
-    DropdownMenuTrigger,
-    DropdownMenuCheckboxItem,
-    DropdownMenuLabel,
-    DropdownMenuSeparator
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
+  DropdownMenuCheckboxItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator
 } from "@/components/ui/dropdown-menu";
 import { 
   Dialog,
@@ -268,7 +263,7 @@ export default function PermissionsPage() {
           toast.error(res.message || "Failed to create permission");
         }
       }
-    } catch (err) {
+    } catch {
       toast.error("An error occurred preserving permission state");
     } finally {
       setSubmitting(false);
@@ -308,7 +303,7 @@ export default function PermissionsPage() {
       } else {
         toast.error(res.message || "Failed to delete permission record");
       }
-    } catch (err) {
+    } catch {
       toast.error("Server communication error during deletion");
     } finally {
       setDeleting(false);

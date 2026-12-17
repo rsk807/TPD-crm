@@ -1,46 +1,36 @@
 import React, { useState, useEffect, useMemo } from "react";
-import { 
-  BarChart3, 
-  TrendingUp, 
-  Target, 
-  Receipt, 
-  AlertCircle, 
-  Clock, 
+import {
+  BarChart3,
+  TrendingUp,
+  Target,
+  Receipt,
+  AlertCircle,
+  Clock,
   DollarSign,
   ArrowUpRight,
-  TrendingDown,
-  Info,
-  Calendar,
-  MoreVertical,
   Plus,
-  Search,
-  MessageSquare,
-  ChevronRight,
   ArrowRight,
   Zap,
-  Mail,
-  FileText
+  Mail
 } from "lucide-react";
-import { 
-  XAxis, 
-  YAxis, 
-  CartesianGrid, 
-  Tooltip as RechartsTooltip, 
-  ResponsiveContainer, 
-  AreaChart, 
-  Area,
-  BarChart,
-  Bar
+import {
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip as RechartsTooltip,
+  ResponsiveContainer,
+  AreaChart,
+  Area
 } from "recharts";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { cn } from "@/lib/utils";
 import { useNavigate } from "react-router-dom";
 import { api } from "@/lib/api";
 import { toast } from "sonner";
-import { motion, AnimatePresence } from "motion/react";
+import { motion } from "motion/react";
 
 export default function SalesDashboard() {
   const navigate = useNavigate();
@@ -69,7 +59,7 @@ export default function SalesDashboard() {
       if (res.success) {
         setData(res.data);
       }
-    } catch (error) {
+    } catch {
       toast.error("Failed to load dashboard data");
     } finally {
       setLoading(false);

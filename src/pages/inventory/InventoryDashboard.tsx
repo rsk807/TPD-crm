@@ -1,13 +1,12 @@
 import React, { useState, useEffect, useCallback } from "react";
-import { 
-  Package, 
-  AlertTriangle, 
-  TrendingUp, 
+import {
+  Package,
+  AlertTriangle,
+  TrendingUp,
   Calendar,
   Plus,
   Box,
   Activity,
-  Search,
   Filter,
   RefreshCw,
   FileDown,

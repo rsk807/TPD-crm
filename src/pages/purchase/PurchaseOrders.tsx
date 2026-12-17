@@ -1,16 +1,13 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
-import { 
-  Plus, 
-  Search as SearchIcon, 
+import {
+  Plus,
+  Search as SearchIcon,
   ShoppingCart,
   Eye,
-  Printer,
   MoreHorizontal,
-  ChevronRight,
   FileText,
   Calendar,
-  Columns,
   ArrowDownToLine,
   Truck,
   CreditCard,
@@ -114,7 +111,7 @@ export default function PurchaseOrdersPage() {
       toast.success("Purchase Order deleted");
       setPoToDelete(null);
       fetchPOs();
-    } catch (error) {
+    } catch {
       toast.error("Failed to delete Purchase Order");
     } finally {
       setDeleteLoading(false);
@@ -126,7 +123,7 @@ export default function PurchaseOrdersPage() {
       await api.post(`/purchase/orders/${id}/create-bill`);
       toast.success("Bill created successfully");
       fetchPOs();
-    } catch (error) {
+    } catch {
       toast.error("Failed to create bill");
     }
   };

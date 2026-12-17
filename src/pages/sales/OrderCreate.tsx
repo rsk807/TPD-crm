@@ -1,14 +1,11 @@
 import React, { useState, useEffect } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { 
-  ArrowLeft, 
-  Plus, 
-  Trash2, 
-  Save, 
-  Send, 
-  User, 
-  Calendar, 
-  FileText,
+import {
+  ArrowLeft,
+  Plus,
+  Trash2,
+  Save,
+  Calendar,
   DollarSign,
   Briefcase,
   ShoppingCart
@@ -28,7 +25,6 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { api } from "@/lib/api";
 import { toast } from "sonner";
-import { cn } from "@/lib/utils";
 import { motion, AnimatePresence } from "framer-motion";
 
 interface LineItem {
@@ -262,7 +258,7 @@ export default function OrderCreatePage() {
         toast.success(`Successfully ${isEdit ? 'updated' : 'created'} order ${formData.number}.`);
         navigate('/sales/orders');
       }
-    } catch (err) {
+    } catch {
       toast.error("Failed to save order. Please try again.");
     } finally {
       setLoading(false);

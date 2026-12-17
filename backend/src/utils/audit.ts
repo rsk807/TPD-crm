@@ -8,7 +8,7 @@ export interface StructuredAuditPayload {
   result?: 'SUCCESS' | 'FAILED' | 'REPAIRED' | 'BLOCKED';
   reason?: string;
   message?: string;
-  metadata?: Record<string, any>;
+  metadata?: Record<string, unknown>;
 }
 
 export type AdminAuditEvent =
@@ -70,8 +70,8 @@ export const auditLog = async (
 /**
  * Helper to strip any sensitive attributes (password, hash, secret, token) from metadata
  */
-function sanitizeAuditMetadata(meta: Record<string, any>): Record<string, any> {
-  const sanitized: Record<string, any> = {};
+function sanitizeAuditMetadata(meta: Record<string, unknown>): Record<string, unknown> {
+  const sanitized: Record<string, unknown> = {};
   const sensitivePatterns = ['password', 'hash', 'secret', 'token', 'jwt', 'auth', 'credential', 'cookie'];
 
   for (const [k, v] of Object.entries(meta)) {
@@ -80,8 +80,14 @@ function sanitizeAuditMetadata(meta: Record<string, any>): Record<string, any> {
 
     if (isSensitive) {
       sanitized[k] = '[REDACTED]';
+    } else if (Array.isArray(v)) {
+      sanitized[k] = v.map(item =>
+        typeof item === 'object' && item !== null
+          ? sanitizeAuditMetadata(item as Record<string, unknown>)
+          : item
+      );
     } else if (typeof v === 'object' && v !== null) {
-      sanitized[k] = sanitizeAuditMetadata(v);
+      sanitized[k] = sanitizeAuditMetadata(v as Record<string, unknown>);
     } else {
       sanitized[k] = v;
     }

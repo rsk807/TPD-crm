@@ -19,7 +19,16 @@ import {
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
-import { Building2, Mail, Phone, Globe, Hash, CreditCard, Clock, MapPin, X } from "lucide-react";
+import {
+  Building2,
+  Mail,
+  Phone,
+  Globe,
+  Hash,
+  CreditCard,
+  Clock,
+  X
+} from "lucide-react";
 
 const vendorSchema = z.object({
   name: z.string().min(2, "Vendor name is required"),

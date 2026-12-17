@@ -3,18 +3,16 @@ import { useNavigate } from "react-router-dom";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/AuthContext";
 import { cn } from "@/lib/utils";
-import { 
-  DollarSign, 
-  Users, 
-  FileCheck, 
-  AlertTriangle, 
-  TrendingUp, 
-  Clock, 
-  ArrowUpRight, 
+import {
+  DollarSign,
+  FileCheck,
+  AlertTriangle,
+  TrendingUp,
+  Clock,
+  ArrowUpRight,
   ArrowDownRight,
   Package,
   Ticket,
-  Plus,
   FilePlus,
   TicketPlus,
   UserPlus,
@@ -22,20 +20,17 @@ import {
   Minus,
   Zap
 } from "lucide-react";
-import { 
-  LineChart, 
-  Line, 
-  XAxis, 
-  YAxis, 
-  CartesianGrid, 
-  Tooltip as RechartsTooltip, 
-  ResponsiveContainer, 
-  AreaChart, 
-  Area 
+import {
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip as RechartsTooltip,
+  ResponsiveContainer,
+  AreaChart,
+  Area
 } from "recharts";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 
 export function DashboardPage() {
   const navigate = useNavigate();
@@ -50,7 +45,7 @@ export function DashboardPage() {
         if (response.success) {
           setData(response.data);
         }
-      } catch (error) {
+      } catch {
         console.error("Dashboard data fetch failed");
       } finally {
         setLoading(false);

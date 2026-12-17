@@ -1,33 +1,25 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
-import { 
-  Plus, 
-  Search, 
+import {
+  Plus,
+  Search,
   MoreVertical,
   Edit2,
   Trash2,
-  UserPlus,
   Mail,
-  Shield,
   Filter,
-  Columns,
-  ChevronLeft,
-  ChevronRight,
   Download,
   Check,
   X,
   Lock,
-  UserCheck,
-  UserMinus,
   Key,
   Eye,
-  EyeOff,
-  Settings
+  EyeOff
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { cn } from "@/lib/utils";
 import { DataPagination } from "@/components/common/DataPagination";
 import { 
@@ -47,15 +39,12 @@ import {
   SelectTrigger, 
   SelectValue 
 } from "@/components/ui/select";
-import { 
-  DropdownMenu, 
-  DropdownMenuContent, 
-  DropdownMenuItem, 
-  DropdownMenuLabel, 
-  DropdownMenuSeparator, 
-  DropdownMenuTrigger,
-  DropdownMenuCheckboxItem,
-  DropdownMenuGroup
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger
 } from "@/components/ui/dropdown-menu";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -70,7 +59,7 @@ import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { CreateDepartmentDialog } from "@/components/shared/CreateDepartmentDialog";
 import { CreateLocationDialog } from "@/components/shared/CreateLocationDialog";
 import { ResetPasswordDialog } from "@/components/shared/ResetPasswordDialog";
-import { resolveUserDisplay, resolveRoleDisplay, resolveDepartmentDisplay, registerGlobalEntities } from "@/lib/resolvers";
+import { resolveRoleDisplay, resolveDepartmentDisplay, registerGlobalEntities } from "@/lib/resolvers";
 
 type User = {
   id: string;
@@ -251,7 +240,7 @@ export default function UsersPage() {
       } else {
         setUsers([]);
       }
-    } catch (error) {
+    } catch {
       toast.error("Failed to fetch users");
     } finally {
       if (showLoader) setLoading(false);
@@ -402,10 +391,12 @@ export default function UsersPage() {
   };
 
   const handleSendInvite = async () => {
+    if (submitting) return;
     if (!inviteForm.email || !inviteForm.name) {
       toast.error("Name and Email are required");
       return;
     }
+    setSubmitting(true);
     try {
       const res = await api.post("/user-invitations", inviteForm);
       if (res.success) {
@@ -413,10 +404,12 @@ export default function UsersPage() {
         setIsInviteModalOpen(false);
         setInviteForm({ name: "", email: "", departmentId: "", roleId: "" });
       } else {
-        toast.error(res.error || "Failed to send invitation");
+        toast.error(res.message || res.error || "Failed to send invitation");
       }
-    } catch (error: any) {
-      toast.error(error.message || "Error sending invitation");
+    } catch (error: unknown) {
+      toast.error(error instanceof Error ? error.message : "Error sending invitation");
+    } finally {
+      setSubmitting(false);
     }
   };
 

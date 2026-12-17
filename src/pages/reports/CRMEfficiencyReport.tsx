@@ -1,18 +1,12 @@
 import React, { useState, useEffect, useCallback } from "react";
-import { 
-  TrendingUp, 
-  CheckSquare, 
-  Users, 
-  Target, 
-  Award, 
-  RefreshCw, 
-  FileText, 
-  CheckCircle2, 
-  Clock, 
-  BarChart2, 
-  PieChart as PieChartIcon,
+import {
+  TrendingUp,
+  CheckSquare,
+  Target,
+  Award,
+  RefreshCw,
+  BarChart2,
   Percent,
-  Layers,
   Building2
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -37,7 +31,7 @@ export default function CRMEfficiencyReport() {
       } else {
         toast.error(res.message || "Failed to load efficiency report");
       }
-    } catch (e) {
+    } catch {
       toast.error("Failed to load efficiency report data");
     } finally {
       setLoading(false);

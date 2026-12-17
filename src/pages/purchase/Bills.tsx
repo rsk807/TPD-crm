@@ -1,23 +1,16 @@
-import React, { useState, useEffect, useMemo } from "react";
-import { 
-  Plus, 
-  Search, 
-  Filter, 
-  Download, 
+import React, { useState, useEffect } from "react";
+import {
+  Plus,
+  Download,
   Receipt,
   Eye,
   Printer,
   MoreHorizontal,
-  ChevronRight,
   FileText,
-  Calendar,
-  Building2,
-  Columns,
   Search as SearchIcon,
   CreditCard,
   AlertCircle,
   Clock,
-  CheckCircle2,
   RefreshCw
 } from "lucide-react";
 import { Button } from "@/components/ui/button";

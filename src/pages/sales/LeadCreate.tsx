@@ -1,25 +1,21 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
-import { 
-  Plus, 
-  ArrowLeft, 
-  Save, 
-  X,
+import {
+  ArrowLeft,
+  Save,
   Target,
   Building2,
   User,
   Mail,
   Phone,
-  LayoutGrid,
   TrendingUp,
-  AlertCircle,
   FileText,
   Loader2,
   Globe
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { 
   Select, 
   SelectContent, 
@@ -79,7 +75,7 @@ export function LeadCreatePage() {
           setUsers(response.data);
           registerGlobalEntities(response.data, 'user');
         }
-      } catch (error) {
+      } catch {
         console.error("Failed to load users");
       }
     };
@@ -102,7 +98,7 @@ export function LeadCreatePage() {
         toast.success("Opportunity created successfully");
         navigate('/sales/leads');
       }
-    } catch (error) {
+    } catch {
       toast.error("Failed to create opportunity");
     } finally {
       setLoading(false);

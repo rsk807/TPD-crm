@@ -79,7 +79,7 @@ export class MeetingsController extends BaseController {
   update = this.handleRequest(async (req: Request) => {
     const activeUser = (req as any).user;
     const userId = activeUser?.id;
-    const existing = await prisma.meeting.findUnique({ where: { id: req.params.id } });
+    const existing = await prisma.meeting.findUnique({ where: { id: this.getParam(req, 'id') } });
     if (!existing) throw { status: 404, message: 'Meeting not found' };
     const canManage = isSuperRole(activeUser?.roles || []) || (activeUser?.permissions || []).includes('meeting.manage');
     if (existing.creatorId !== userId && !canManage) {

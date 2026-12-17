@@ -1,24 +1,20 @@
 import React, { useState, useEffect, useCallback, useMemo } from "react";
-import { 
-  Calendar as CalendarIcon, 
-  ChevronLeft, 
-  ChevronRight, 
-  Clock, 
-  Users, 
-  Phone, 
-  CheckSquare, 
-  Bell, 
-  Filter, 
-  Search, 
-  Loader2, 
-  X, 
-  MapPin, 
-  Video, 
-  Building2, 
-  User, 
-  AlertCircle,
+import {
+  Calendar as CalendarIcon,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  Users,
+  Phone,
+  CheckSquare,
+  Bell,
+  Search,
+  Loader2,
+  MapPin,
+  Video,
+  Building2,
+  User,
   CalendarDays,
-  ListFilter,
   CheckCircle2
 } from "lucide-react";
 import { 
@@ -132,7 +128,7 @@ export default function CalendarPage() {
       if (res.success && Array.isArray(res.data)) {
         setEvents(res.data);
       }
-    } catch (err) {
+    } catch {
       if (!isSilent) toast.error("Failed to load organization calendar");
     } finally {
       if (!isSilent) setLoading(false);

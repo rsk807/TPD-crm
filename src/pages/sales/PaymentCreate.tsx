@@ -1,9 +1,8 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
-import { 
-  ArrowLeft, 
-  Save, 
-  Plus, 
+import {
+  ArrowLeft,
+  Save,
   Calendar as CalendarIcon,
   User,
   FileText,
@@ -15,7 +14,6 @@ import {
   CreditCard,
   Building2,
   Receipt,
-  Wallet,
   CheckCircle2
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -58,8 +56,12 @@ export default function PaymentCreatePage() {
     const fetchCustomers = async () => {
       try {
         const custRes = await api.get('/customers');
-        if (custRes.success) setCustomers(custRes.data);
-      } catch (error) {
+        if (custRes.success) {
+          setCustomers(Array.isArray(custRes.data) ? custRes.data : (custRes.data?.items || []));
+        } else {
+          toast.error(custRes.message || "Failed to load customers");
+        }
+      } catch {
         toast.error("Failed to load required data");
       } finally {
         setFetching(false);
@@ -80,7 +82,7 @@ export default function PaymentCreatePage() {
         if (invRes.success) {
           setInvoices(invRes.data.items || []);
         }
-      } catch (error) {
+      } catch {
         toast.error("Failed to load customer invoices");
       }
     };
@@ -118,13 +120,17 @@ export default function PaymentCreatePage() {
       toast.error("Please select an invoice and enter a valid amount");
       return;
     }
+    if (selectedInvoice && Number(formData.amount) > Number(selectedInvoice.balance || 0)) {
+      toast.error("Payment amount cannot exceed the remaining invoice balance");
+      return;
+    }
 
     setLoading(true);
     try {
-        const payload = {
-            ...formData,
-            status: isComplete ? 'Success' : 'Pending'
-        };
+      const payload = {
+        ...formData,
+        status: isComplete ? 'Success' : 'Pending'
+      };
       const res = await api.post('/payments', payload);
       if (res.success) {
         // Notify modules
@@ -134,8 +140,10 @@ export default function PaymentCreatePage() {
 
         toast.success(isComplete ? "Payment registered successfully" : "Payment draft saved");
         navigate('/sales/payments');
+      } else {
+        toast.error(res.message || res.error || "Failed to register payment");
       }
-    } catch (error) {
+    } catch {
       toast.error("Failed to register payment");
     } finally {
       setLoading(false);

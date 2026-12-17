@@ -1,50 +1,41 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { downloadCsv, downloadXlsxSheet, parseXlsxRows } from "@/lib/spreadsheet";
-import { 
-  Plus, 
-  Search, 
-  Filter, 
-  Target, 
-  TrendingUp, 
-  DollarSign, 
-  User, 
-  Building2, 
-  Mail, 
-  Phone, 
-  Clock, 
-  CheckCircle2, 
-  Trash2, 
-  Archive, 
-  Loader2, 
-  Zap, 
-  ArrowRight, 
-  X, 
+import {
+  Plus,
+  Search,
+  Filter,
+  Target,
+  TrendingUp,
+  User,
+  Mail,
+  Phone,
+  Clock,
+  CheckCircle2,
+  Trash2,
+  Loader2,
+  Zap,
+  ArrowRight,
+  X,
   AlertCircle,
-  FileDown,
   UploadCloud,
   Check,
   FileSpreadsheet,
   Users,
   Calendar,
-  ChevronRight,
   Info,
-  Map,
   Edit,
   AlertTriangle,
   FileText,
-  Bookmark,
   Send,
   Download,
   ShieldAlert,
   Globe,
   ExternalLink,
   Linkedin,
-  Tag,
   Building,
   Copy,
   MessageSquare,
-  CalendarClock,
-  Clock3
+  CalendarClock
 } from "lucide-react";
 import { format } from "date-fns";
 import { Button } from "@/components/ui/button";
@@ -57,7 +48,7 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { 
   Select, 
   SelectContent, 
@@ -159,8 +150,6 @@ export interface MarketingLead {
   followUps?: LeadFollowUp[];
   activeFollowUp?: LeadFollowUp | null;
 }
-
-const INITIAL_MOCK_LEADS: MarketingLead[] = [];
 
 function HeaderCheckbox({ checked, indeterminate, onChange }: { checked: boolean; indeterminate: boolean; onChange: () => void }) {
   const ref = React.useRef<HTMLInputElement>(null);
@@ -706,7 +695,7 @@ export function MarketingLeadsPage() {
           setUsers(response.data || []);
           registerGlobalEntities(response.data, 'user');
         }
-      } catch (error) {
+      } catch {
         console.error("Failed to load users for assignment");
       }
     };
@@ -846,7 +835,7 @@ export function MarketingLeadsPage() {
       } else {
         toast.error(res.message || "Failed to bulk assign leads");
       }
-    } catch (err) {
+    } catch {
       toast.error("Error updating lead assignments in database");
     }
   };
@@ -859,7 +848,7 @@ export function MarketingLeadsPage() {
       setBulkStatusOpen(false);
       setSelectedStatus("");
       setSelectedLeadIds([]);
-    } catch (err) {
+    } catch {
       toast.error("Error updating lead statuses");
     }
   };
@@ -885,7 +874,7 @@ export function MarketingLeadsPage() {
       } else {
         toast.error(res.message || "Failed to delete leads");
       }
-    } catch (err) {
+    } catch {
       toast.error("Error deleting leads from database");
     } finally {
       setDeleteActionLoading(false);
@@ -1044,7 +1033,7 @@ export function MarketingLeadsPage() {
       } else {
         toast.error(res.message || "Failed to create lead");
       }
-    } catch (err) {
+    } catch {
       toast.error("Failed to create lead in database");
     }
   };
@@ -1114,7 +1103,7 @@ export function MarketingLeadsPage() {
       } else {
         toast.error(res.message || "Failed to update lead");
       }
-    } catch (err) {
+    } catch {
       toast.error("Failed to update lead in database");
     }
   };
@@ -1163,7 +1152,7 @@ Industry Vertical: ${lead.industryVertical || "N/A"}`;
       } else {
         toast.error(res.message || "Failed to update lead");
       }
-    } catch (err) {
+    } catch {
       toast.error("Failed to persist lead changes");
     }
   };
@@ -1190,7 +1179,7 @@ Industry Vertical: ${lead.industryVertical || "N/A"}`;
       } else {
         toast.error(res.message || "Failed to save note");
       }
-    } catch (err) {
+    } catch {
       toast.error("Failed to save note to database");
     }
   };
@@ -1216,7 +1205,7 @@ Industry Vertical: ${lead.industryVertical || "N/A"}`;
       } else {
         toast.error(res.message || "Failed to save tag");
       }
-    } catch (err) {
+    } catch {
       toast.error("Failed to save tag to database");
     }
   };
@@ -1235,7 +1224,7 @@ Industry Vertical: ${lead.industryVertical || "N/A"}`;
       } else {
         toast.error(res.message || "Failed to remove tag");
       }
-    } catch (err) {
+    } catch {
       toast.error("Failed to update tags in database");
     }
   };
@@ -1263,7 +1252,7 @@ Industry Vertical: ${lead.industryVertical || "N/A"}`;
       } else {
         toast.error(res.message || "Failed to delete lead");
       }
-    } catch (err) {
+    } catch {
       toast.error("Error deleting lead from database");
     } finally {
       setDeleteActionLoading(false);
@@ -1473,11 +1462,19 @@ Industry Vertical: ${lead.industryVertical || "N/A"}`;
         }
       })();
     } else {
+      if (file.size > 10 * 1024 * 1024) {
+        toast.error("CSV file exceeds the maximum allowed size of 10 MB.");
+        return;
+      }
       const reader = new FileReader();
       reader.onload = (event) => {
-        const content = event.target?.result as string;
+        const content = (event.target?.result as string) || "";
         setRawTextCSV(content);
         const { headers, rows } = parseCSVLines(content);
+        if (rows.length > 10_000) {
+          toast.error("CSV file exceeds the maximum limit of 10,000 rows.");
+          return;
+        }
         if (headers.length === 0) {
           toast.error("CSV file contains no readable content.");
           return;

@@ -1,19 +1,42 @@
-import { Request } from 'express';
+import { Prisma } from '@prisma/client';
 import { BaseController } from '../../controllers/base.controller.js';
+import { AuthRequest } from '../../middleware/auth.middleware.js';
 import prisma from '../../prisma/index.js';
 
-export class ExpenseController extends BaseController {
-  getAll = this.handleRequest(async (req: Request) => {
-    const { status, categoryId, startDate, endDate, page = 1, limit = 10 } = req.query;
-    const skip = (Number(page) - 1) * Number(limit);
+const SAFE_RECEIPT_DATA_URL_RE = /^data:(image\/(png|jpeg|jpg|webp)|application\/pdf);base64,/i;
+const MAX_RECEIPT_LENGTH = 8 * 1024 * 1024; // ~6 MB decoded
 
-    const where: any = {};
-    if (status) where.status = status;
-    if (categoryId) where.categoryId = categoryId;
+function sanitizeReceiptUrl(raw: unknown): string | null | undefined {
+  if (raw === undefined) return undefined;
+  if (raw === null || raw === '') return null;
+  if (typeof raw !== 'string') {
+    throw { status: 400, message: 'Invalid receipt URL format' };
+  }
+  const trimmed = raw.trim();
+  if (trimmed.length > MAX_RECEIPT_LENGTH) {
+    throw { status: 400, message: 'Receipt payload exceeds maximum allowed size' };
+  }
+  if (/^https?:\/\//i.test(trimmed) || SAFE_RECEIPT_DATA_URL_RE.test(trimmed)) {
+    return trimmed;
+  }
+  throw { status: 400, message: 'Receipt must be an HTTP(S) URL or a valid PNG, JPEG, WebP, or PDF upload' };
+}
+
+export class ExpenseController extends BaseController {
+  getAll = this.handleRequest(async (req: AuthRequest) => {
+    const { status, categoryId, startDate, endDate, page = 1, limit = 10 } = req.query;
+    const pageNum = Math.max(1, Number(page) || 1);
+    const limitNum = Math.min(100, Math.max(1, Number(limit) || 10));
+    const skip = (pageNum - 1) * limitNum;
+
+    const where: Prisma.ExpenseWhereInput = {};
+    if (status) where.status = String(status);
+    if (categoryId) where.categoryId = String(categoryId);
     if (startDate || endDate) {
-      where.date = {};
-      if (startDate) where.date.gte = new Date(startDate as string);
-      if (endDate) where.date.lte = new Date(endDate as string);
+      const dateFilter: Prisma.DateTimeFilter = {};
+      if (startDate) dateFilter.gte = new Date(startDate as string);
+      if (endDate) dateFilter.lte = new Date(endDate as string);
+      where.date = dateFilter;
     }
 
     const [items, total] = await Promise.all([
@@ -22,7 +45,7 @@ export class ExpenseController extends BaseController {
         include: { category: true },
         orderBy: { date: 'desc' },
         skip,
-        take: Number(limit)
+        take: limitNum
       }),
       prisma.expense.count({ where })
     ]);
@@ -31,21 +54,22 @@ export class ExpenseController extends BaseController {
       items,
       pagination: {
         total,
-        page: Number(page),
-        limit: Number(limit),
-        pages: Math.ceil(total / Number(limit))
+        page: pageNum,
+        limit: limitNum,
+        pages: Math.ceil(total / limitNum)
       }
     };
   });
 
-  getById = this.handleRequest(async (req: Request) => {
+  getById = this.handleRequest(async (req: AuthRequest) => {
+    const id = this.getParam(req, 'id');
     return await prisma.expense.findUnique({
-      where: { id: req.params.id },
+      where: { id },
       include: { category: true }
     });
   });
 
-  create = this.handleRequest(async (req: Request) => {
+  create = this.handleRequest(async (req: AuthRequest) => {
     const { amount, date, description, categoryId, status, paymentMethod, merchant, reference, receiptUrl } = req.body;
     if (!categoryId || typeof categoryId !== 'string') {
       throw { status: 400, message: 'Expense category is required' };
@@ -54,6 +78,7 @@ export class ExpenseController extends BaseController {
     if (!Number.isFinite(validAmount) || validAmount <= 0) {
       throw { status: 400, message: 'Expense amount must be greater than zero' };
     }
+    const safeReceiptUrl = sanitizeReceiptUrl(receiptUrl);
     // Never allow self-approval via create; only 'draft' or 'pending' permitted
     const requestedStatus = typeof status === 'string' ? status.toLowerCase().trim() : 'draft';
     if (!['draft', 'pending'].includes(requestedStatus)) {
@@ -70,13 +95,14 @@ export class ExpenseController extends BaseController {
         paymentMethod,
         merchant,
         reference,
-        receiptUrl
+        receiptUrl: safeReceiptUrl
       }
     });
   });
 
-  update = this.handleRequest(async (req: Request) => {
-    const existing = await prisma.expense.findUnique({ where: { id: req.params.id } });
+  update = this.handleRequest(async (req: AuthRequest) => {
+    const id = this.getParam(req, 'id');
+    const existing = await prisma.expense.findUnique({ where: { id } });
     if (!existing) throw { status: 404, message: 'Expense not found' };
     if (existing.status === 'approved') {
       throw { status: 400, message: 'Approved expenses cannot be edited' };
@@ -89,6 +115,7 @@ export class ExpenseController extends BaseController {
         throw { status: 400, message: 'Expense amount must be greater than zero' };
       }
     }
+    const safeReceiptUrl = sanitizeReceiptUrl(receiptUrl);
     let nextStatus: string | undefined;
     if (status !== undefined) {
       const s = String(status).toLowerCase().trim();
@@ -99,7 +126,7 @@ export class ExpenseController extends BaseController {
     }
 
     return await prisma.expense.update({
-      where: { id: req.params.id },
+      where: { id },
       data: {
         amount: amount !== undefined ? Number(amount).toFixed(2) : undefined,
         date: (date && date !== "") ? new Date(date) : undefined,
@@ -109,32 +136,33 @@ export class ExpenseController extends BaseController {
         paymentMethod,
         merchant,
         reference,
-        receiptUrl
+        receiptUrl: safeReceiptUrl
       }
     });
   });
 
-  delete = this.handleRequest(async (req: Request) => {
-    const existing = await prisma.expense.findUnique({ where: { id: req.params.id } });
+  delete = this.handleRequest(async (req: AuthRequest) => {
+    const id = this.getParam(req, 'id');
+    const existing = await prisma.expense.findUnique({ where: { id } });
     if (!existing) throw { status: 404, message: 'Expense not found' };
     if (existing.status === 'approved') {
       throw { status: 400, message: 'Approved expenses posted to the ledger cannot be deleted' };
     }
     return await prisma.expense.delete({
-      where: { id: req.params.id }
+      where: { id }
     });
   });
 
-  approve = this.handleRequest(async (req: any) => {
-    const { Prisma } = await import('@prisma/client');
+  approve = this.handleRequest(async (req: AuthRequest) => {
+    const id = this.getParam(req, 'id');
     const { recordLedgerEntryTx } = await import('../../utils/ledger.js');
     return await prisma.$transaction(async (tx) => {
-      const existing = await tx.expense.findUnique({ where: { id: req.params.id } });
+      const existing = await tx.expense.findUnique({ where: { id } });
       if (!existing) throw { status: 404, message: 'Expense not found' };
       if (existing.status === 'approved') return existing;
 
       const updated = await tx.expense.updateMany({
-        where: { id: req.params.id, status: { not: 'approved' } },
+        where: { id, status: { not: 'approved' } },
         data: {
           status: 'approved',
           approvedBy: req.user?.id || null,
@@ -142,10 +170,10 @@ export class ExpenseController extends BaseController {
         }
       });
       if (updated.count === 0) {
-        return await tx.expense.findUnique({ where: { id: req.params.id } });
+        return await tx.expense.findUnique({ where: { id } });
       }
 
-      const expense = await tx.expense.findUnique({ where: { id: req.params.id } });
+      const expense = await tx.expense.findUnique({ where: { id } });
       if (!expense) throw { status: 404, message: 'Expense not found' };
 
       await recordLedgerEntryTx(tx, {
@@ -160,14 +188,15 @@ export class ExpenseController extends BaseController {
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
   });
 
-  reject = this.handleRequest(async (req: any) => {
+  reject = this.handleRequest(async (req: AuthRequest) => {
+    const id = this.getParam(req, 'id');
     const { reason } = req.body;
     return await prisma.expense.update({
-      where: { id: req.params.id },
+      where: { id },
       data: {
         status: 'rejected',
         rejectionReason: reason,
-        approvedBy: req.user.id,
+        approvedBy: req.user?.id || null,
         approvalDate: new Date()
       }
     });

@@ -1,18 +1,13 @@
 import React, { useEffect, useState, useMemo, useCallback } from "react";
-import { 
-  Calendar as CalendarIcon, 
-  Download, 
-  Filter, 
+import {
+  Download,
   Wallet,
   ArrowUpCircle,
   ArrowDownCircle,
-  FileText,
   RefreshCcw,
   LayoutDashboard,
   X,
-  Search,
-  ChevronLeft,
-  ChevronRight
+  Search
 } from "lucide-react";
 import { 
   Table, 
@@ -93,7 +88,7 @@ export default function LedgerPage() {
           setTotalPages(Math.ceil(items.length / pageSize) || 1);
         }
       }
-    } catch (err) {
+    } catch {
       toast.error("Failed to load ledger from database");
     } finally {
       setLoading(false);

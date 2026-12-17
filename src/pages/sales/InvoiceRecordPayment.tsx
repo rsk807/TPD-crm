@@ -1,16 +1,14 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { 
-  ArrowLeft, 
-  Save, 
-  X, 
-  CreditCard, 
+import {
+  ArrowLeft,
+  Save,
+  X,
+  CreditCard,
   Calendar as CalendarIcon,
-  User,
   FileText,
   Hash,
   Loader2,
-  DollarSign,
   Info,
   ChevronRight,
   CheckCircle2,
@@ -19,7 +17,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { 
   Select, 
   SelectContent, 
@@ -54,13 +52,16 @@ export function InvoiceRecordPaymentPage() {
       try {
         const res = await api.get(`/invoices/${id}`);
         
-        if (res.success) {
+        if (res.success && res.data) {
           setInvoice(res.data);
           // Set initial amount to balance if it's the first time
           setPaymentData(prev => ({ ...prev, amount: res.data.balance || 0 }));
           setPaymentHistory(res.data.payments || []);
+        } else {
+          toast.error(res.message || "Invoice not found");
+          navigate(-1);
         }
-      } catch (error) {
+      } catch {
         toast.error("Failed to load invoice details");
         navigate(-1);
       } finally {
@@ -99,8 +100,10 @@ export function InvoiceRecordPaymentPage() {
 
         toast.success("Payment recorded successfully");
         navigate(`/sales/invoices/${id}`);
+      } else {
+        toast.error(res.message || res.error || "Failed to process payment");
       }
-    } catch (error) {
+    } catch {
       toast.error("Failed to process payment");
     } finally {
       setLoading(false);
@@ -131,6 +134,10 @@ export function InvoiceRecordPaymentPage() {
         <p className="text-sm font-bold text-slate-400 uppercase tracking-widest italic">Fetching Invoice Context...</p>
       </div>
     );
+  }
+
+  if (!invoice) {
+    return null;
   }
 
   return (

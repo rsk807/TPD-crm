@@ -1,15 +1,14 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { 
-  ArrowLeft, 
-  Save, 
+import {
+  ArrowLeft,
+  Save,
   Target,
   Building2,
   User,
   Mail,
   Phone,
   TrendingUp,
-  AlertCircle,
   FileText,
   Loader2,
   Globe
@@ -114,7 +113,7 @@ export function LeadEditPage() {
             website: lead.website || ""
           });
         }
-      } catch (error) {
+      } catch {
         toast.error("Failed to load data");
         navigate('/sales/leads');
       } finally {
@@ -138,7 +137,7 @@ export function LeadEditPage() {
         toast.success("Opportunity updated successfully");
         navigate('/sales/leads');
       }
-    } catch (error) {
+    } catch {
       toast.error("Failed to update opportunity");
     } finally {
       setSaving(false);

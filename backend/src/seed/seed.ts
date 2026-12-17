@@ -1,5 +1,4 @@
 import { PrismaClient } from '@prisma/client';
-import bcrypt from 'bcrypt';
 import { PERMISSIONS, ROLE_PRESETS } from '../permissions/index.js';
 import { bootstrapAdminUser } from '../services/bootstrap.service.js';
 

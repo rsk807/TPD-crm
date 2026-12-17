@@ -71,7 +71,7 @@ export class CustomersController extends BaseController {
     const ownershipFilter = await getOwnershipFilter(req, 'customers');
     return await findScopedOrThrow(
       prisma.customer,
-      req.params.id,
+      this.getParam(req, 'id'),
       ownershipFilter,
       'Customer',
       {
@@ -131,8 +131,9 @@ export class CustomersController extends BaseController {
   });
 
   update = this.handleRequest(async (req: Request) => {
+    const id = this.getParam(req, 'id');
     const ownershipFilter = await getOwnershipFilter(req, 'customers');
-    const existing = await findScopedOrThrow<any>(prisma.customer, req.params.id, ownershipFilter, 'Customer');
+    const existing = await findScopedOrThrow<any>(prisma.customer, id, ownershipFilter, 'Customer');
 
     const activeUser = (req as any).user;
     const updateData = pickCustomerFields(req.body || {});
@@ -146,7 +147,7 @@ export class CustomersController extends BaseController {
     }
 
     const updated = await prisma.customer.update({
-      where: { id: req.params.id },
+      where: { id },
       data: updateData,
       include: {
         assignedUser: {
@@ -168,10 +169,9 @@ export class CustomersController extends BaseController {
   });
 
   delete = this.handleRequest(async (req: Request) => {
+    const id = this.getParam(req, 'id');
     const ownershipFilter = await getOwnershipFilter(req, 'customers');
-    await findScopedOrThrow(prisma.customer, req.params.id, ownershipFilter, 'Customer');
-
-    const id = req.params.id;
+    await findScopedOrThrow(prisma.customer, id, ownershipFilter, 'Customer');
     return await prisma.$transaction(async (tx) => {
       const [invoiceCount, orderCount, quotationCount] = await Promise.all([
         tx.invoice.count({ where: { customerId: id } }),

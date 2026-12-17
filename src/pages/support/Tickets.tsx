@@ -1,13 +1,12 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { useSearchParams, useNavigate } from "react-router-dom";
 import { SupportTicketFilters } from "@/components/support/SupportTicketFilters";
-import { 
-  Plus, 
-  Download, 
-  Eye, 
-  MoreHorizontal, 
-  ChevronRight, 
-  Building2, 
+import {
+  Plus,
+  Download,
+  Eye,
+  MoreHorizontal,
+  Building2,
   Activity,
   Trash2,
   CheckCircle2,
@@ -15,8 +14,6 @@ import {
   User,
   Tag,
   Clock,
-  ExternalLink,
-  ChevronLeft,
   Settings2,
   FileText
 } from "lucide-react";
@@ -26,12 +23,11 @@ import { downloadCsv } from "@/lib/spreadsheet";
 import { Card } from "@/components/ui/card";
 import { DataPagination } from "@/components/common/DataPagination";
 import { Badge } from "@/components/ui/badge";
-import { 
-  DropdownMenu, 
-  DropdownMenuContent, 
-  DropdownMenuItem, 
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
   DropdownMenuTrigger,
-  DropdownMenuCheckboxItem,
   DropdownMenuSeparator,
   DropdownMenuLabel,
   DropdownMenuGroup
@@ -104,7 +100,7 @@ export default function SupportTicketsPage() {
           setUsers(response.data || []);
           registerGlobalEntities(response.data, 'user');
         }
-      } catch (err) {}
+      } catch {}
     };
     fetchAgents();
   }, []);
@@ -126,7 +122,7 @@ export default function SupportTicketsPage() {
         setTickets(response.data.items || []);
         setCurrentPage(1); // Reset to page 1 on new fetch
       }
-    } catch (error) {
+    } catch {
       toast.error("Failed to fetch tickets");
     } finally {
       setLoading(false);
@@ -159,7 +155,7 @@ export default function SupportTicketsPage() {
       await api.patch(`/support/tickets/${id}/status`, { status: newStatus });
       toast.success(`Ticket marked as ${newStatus}`);
       fetchTickets();
-    } catch (error) {
+    } catch {
       toast.error("Failed to update ticket status");
     }
   };
@@ -170,7 +166,7 @@ export default function SupportTicketsPage() {
       await api.delete(`/support/tickets/${id}`);
       toast.success("Ticket deleted successfully");
       fetchTickets();
-    } catch (error) {
+    } catch {
       toast.error("Failed to delete ticket");
     }
   };
@@ -185,7 +181,7 @@ export default function SupportTicketsPage() {
       toast.success("Ticket assigned successfully");
       setAssignModalOpen(false);
       fetchTickets();
-    } catch (error) {
+    } catch {
       toast.error("Failed to assign ticket");
     }
   };

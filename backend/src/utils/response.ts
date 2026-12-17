@@ -12,11 +12,19 @@ export enum HttpStatus {
   INTERNAL_SERVER_ERROR = 500,
 }
 
-export interface ApiResponse<T = any> {
+export interface ApiResponse<T = unknown> {
   success: boolean;
   message: string;
   data?: T;
-  error?: any;
+  error?: unknown;
+}
+
+export function getErrorMessage(error: unknown, fallback = 'Internal server error'): string {
+  if (error instanceof Error && error.message) return error.message;
+  if (error && typeof error === 'object' && 'message' in error && typeof (error as { message?: unknown }).message === 'string') {
+    return (error as { message: string }).message;
+  }
+  return fallback;
 }
 
 /**
@@ -41,12 +49,12 @@ export function serializeJsonSafe<T>(value: T): T {
   return out as T;
 }
 
-export const sendResponse = (
+export const sendResponse = <T = unknown>(
   res: Response,
   status: HttpStatus,
   message: string,
-  data?: any,
-  error?: any
+  data?: T,
+  error?: unknown
 ) => {
   const success = status >= 200 && status < 300;
   const response: ApiResponse = {

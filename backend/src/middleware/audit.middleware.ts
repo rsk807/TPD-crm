@@ -1,5 +1,6 @@
 import { Response, NextFunction } from 'express';
 import { AuthRequest } from './auth.middleware.js';
+import { redactLogData } from './security.middleware.js';
 import { auditLog } from '../utils/audit.js';
 
 const ACTION_BY_METHOD: Record<string, string> = {
@@ -9,16 +10,9 @@ const ACTION_BY_METHOD: Record<string, string> = {
   DELETE: 'DELETE',
 };
 
-/** Never write these into the audit trail. */
-const SENSITIVE_FIELDS = ['password', 'newPassword', 'currentPassword', 'token', 'secret', 'apiKey'];
-
-const redact = (body: any): string => {
+const redact = (body: unknown): string => {
   if (!body || typeof body !== 'object') return '';
-  const clone: Record<string, any> = {};
-  for (const [k, v] of Object.entries(body)) {
-    clone[k] = SENSITIVE_FIELDS.includes(k) ? '***' : v;
-  }
-  const json = JSON.stringify(clone);
+  const json = JSON.stringify(redactLogData(body));
   return json.length > 900 ? `${json.slice(0, 900)}…` : json;
 };
 

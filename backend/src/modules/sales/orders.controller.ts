@@ -3,7 +3,7 @@ import { Prisma } from '@prisma/client';
 import { BaseController } from '../../controllers/base.controller.js';
 import prisma from '../../prisma/index.js';
 import { getAndIncrementNextNumber } from '../../utils/number-series.js';
-import { getOwnershipFilter, composeScopedWhere, findScopedOrThrow } from '../../utils/auth-helper.js';
+import { getOwnershipFilter, findScopedOrThrow } from '../../utils/auth-helper.js';
 import { assertNonNegativeDecimal, calculateTotals, toDecimal } from '../../utils/calculations.js';
 
 export class OrdersController extends BaseController {
@@ -53,8 +53,9 @@ export class OrdersController extends BaseController {
   });
 
   getById = this.handleRequest(async (req: Request) => {
+    const id = this.getParam(req, 'id');
     const ownershipFilter = await getOwnershipFilter(req, 'sales_data');
-    return await findScopedOrThrow(prisma.order, req.params.id, ownershipFilter, 'Order');
+    return await findScopedOrThrow(prisma.order, id, ownershipFilter, 'Order');
   });
 
   create = this.handleRequest(async (req: Request) => {
@@ -116,8 +117,9 @@ export class OrdersController extends BaseController {
   });
 
   update = this.handleRequest(async (req: Request) => {
+    const id = this.getParam(req, 'id');
     const ownershipFilter = await getOwnershipFilter(req, 'sales_data');
-    const existing = await findScopedOrThrow<any>(prisma.order, req.params.id, ownershipFilter, 'Order');
+    const existing = await findScopedOrThrow<any>(prisma.order, id, ownershipFilter, 'Order');
     if (existing.status === 'Shipped' || existing.status === 'Delivered') {
       throw { status: 400, message: 'Fulfilled orders cannot be edited' };
     }
@@ -128,7 +130,7 @@ export class OrdersController extends BaseController {
     } = req.body || {};
 
     return await prisma.order.update({
-      where: { id: req.params.id },
+      where: { id },
       data: {
         number,
         customerId,
@@ -151,16 +153,18 @@ export class OrdersController extends BaseController {
   });
 
   delete = this.handleRequest(async (req: Request) => {
+    const id = this.getParam(req, 'id');
     const ownershipFilter = await getOwnershipFilter(req, 'sales_data');
-    await findScopedOrThrow(prisma.order, req.params.id, ownershipFilter, 'Order');
+    await findScopedOrThrow(prisma.order, id, ownershipFilter, 'Order');
     return await prisma.order.delete({
-      where: { id: req.params.id }
+      where: { id }
     });
   });
 
   duplicate = this.handleRequest(async (req: Request) => {
+    const id = this.getParam(req, 'id');
     const ownershipFilter = await getOwnershipFilter(req, 'sales_data');
-    const order = await findScopedOrThrow<any>(prisma.order, req.params.id, ownershipFilter, 'Order');
+    const order = await findScopedOrThrow<any>(prisma.order, id, ownershipFilter, 'Order');
 
     return await prisma.$transaction(async (tx) => {
       const newNumber = await getAndIncrementNextNumber('order', tx);
@@ -180,7 +184,7 @@ export class OrdersController extends BaseController {
   });
 
   fulfill = this.handleRequest(async (req: Request) => {
-    const { id } = req.params;
+    const id = this.getParam(req, 'id');
     const userId = (req as any).user?.id || null;
     const ownershipFilter = await getOwnershipFilter(req, 'sales_data');
     await findScopedOrThrow(prisma.order, id, ownershipFilter, 'Order');

@@ -45,8 +45,8 @@ export class RoleService {
     });
   }
 
-  async create(data: any) {
-    const name = (data.name || '').trim().toLowerCase();
+  async create(data: { name?: unknown; description?: string }) {
+    const name = (typeof data.name === 'string' ? data.name : '').trim().toLowerCase();
     if (!name) fail('Role name is required');
 
     const existing = await prisma.role.findUnique({ where: { name } });
@@ -57,7 +57,7 @@ export class RoleService {
     });
   }
 
-  async update(id: string, data: any) {
+  async update(id: string, data: { name?: unknown; description?: string }) {
     const role = await prisma.role.findUnique({ where: { id } });
     if (!role) fail('Role not found');
 

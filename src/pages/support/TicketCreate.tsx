@@ -1,16 +1,13 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { 
-  ArrowLeft, 
-  Save, 
+import {
+  ArrowLeft,
+  Save,
   Ticket as TicketIcon,
-  User,
   MessageSquare,
   Building2,
-  AlertCircle,
   Paperclip,
   Loader2,
-  FileText,
   Tag,
   ShieldAlert,
   Clock,
@@ -156,7 +153,7 @@ export default function TicketCreatePage() {
       } else {
         toast.error(response.message || "Failed to create ticket");
       }
-    } catch (error) {
+    } catch {
       toast.error("Failed to create ticket");
     } finally {
       setLoading(false);

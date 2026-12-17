@@ -1,20 +1,16 @@
 import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { SupportDashboardFilters } from "@/components/support/SupportDashboardFilters";
-import { 
-  BarChart3, 
-  Clock, 
-  CheckCircle2, 
-  AlertCircle, 
-  LifeBuoy, 
-  Users, 
-  MessageSquare, 
-  Timer, 
-  Tag, 
-  MoreVertical,
+import {
+  Clock,
+  CheckCircle2,
+  AlertCircle,
+  LifeBuoy,
+  Users,
+  MessageSquare,
+  Timer,
   Plus,
   ArrowRight,
-  ChevronRight,
   UserCheck,
   LayoutDashboard,
   Activity
@@ -120,7 +116,7 @@ export default function SupportDashboard() {
       toast.success("Ticket assigned successfully");
       setAssignModalOpen(false);
       fetchData();
-    } catch (error) {
+    } catch {
       toast.error("Failed to assign ticket");
     }
   };

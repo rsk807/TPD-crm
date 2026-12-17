@@ -1,5 +1,14 @@
 import React, { useState, useEffect } from "react";
-import { Save, Upload, Globe, Clock, Monitor, Layout, Settings, Image as ImageIcon, Loader2, Bell } from "lucide-react";
+import {
+  Save,
+  Upload,
+  Globe,
+  Monitor,
+  Settings,
+  Image as ImageIcon,
+  Loader2,
+  Bell
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -13,7 +22,6 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { api } from "@/lib/api";
 import { toast } from "sonner";
-import { cn } from "@/lib/utils";
 import { TIMEZONE_OPTIONS } from "@/lib/constants/timezones";
 import { isNotificationSoundEnabled, setNotificationSoundEnabled } from "@/lib/sound";
 
@@ -30,7 +38,7 @@ export default function GeneralSettings() {
         if (response.success) {
           setSettings(response.data);
         }
-      } catch (error) {
+      } catch {
         toast.error("Failed to load settings");
       } finally {
         setLoading(false);
@@ -46,7 +54,7 @@ export default function GeneralSettings() {
       if (response.success) {
         toast.success("General settings saved successfully");
       }
-    } catch (error) {
+    } catch {
       toast.error("Failed to save settings");
     } finally {
       setSaving(false);

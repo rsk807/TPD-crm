@@ -3,15 +3,12 @@ import { useNavigate } from "react-router-dom";
 import {
   Users,
   UserPlus,
-  UserMinus,
   TrendingUp,
-  Calendar,
   CalendarClock,
-  Clock,
   AlertCircle,
   Contact as ContactIcon,
   Loader2,
-  RefreshCcw,
+  RefreshCcw
 } from "lucide-react";
 import {
   XAxis,

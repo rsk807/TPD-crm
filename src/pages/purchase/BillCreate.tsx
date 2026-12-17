@@ -1,19 +1,15 @@
 import React, { useState, useEffect } from "react";
 import { useParams, useNavigate, useLocation } from "react-router-dom";
-import { 
-  Save, 
-  Trash2, 
-  Plus, 
-  ArrowLeft, 
-  Building2, 
-  Calendar as CalendarIcon, 
-  ChevronDown,
+import {
+  Save,
+  Trash2,
+  Plus,
+  ArrowLeft,
+  Building2,
+  Calendar as CalendarIcon,
   Info,
   Package,
   Calculator,
-  Type,
-  FileText,
-  DollarSign,
   Receipt,
   FileSearch,
   CheckCircle2
@@ -32,7 +28,6 @@ import {
 } from "@/components/ui/select";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
-import { cn } from "@/lib/utils";
 
 interface BillItem {
   id?: string;
@@ -161,7 +156,7 @@ export default function BillCreatePage() {
         discountAmount: item.discountAmount || 0,
         lineTotal: item.lineTotal || 0
       })) : []);
-    } catch (error) {
+    } catch {
       toast.error("Failed to load Bill");
       navigate("/purchase/bills");
     } finally {
@@ -236,24 +231,16 @@ export default function BillCreatePage() {
     let totalTax = 0;
     let totalDiscount = 0;
 
-    const updatedItems = items.map(item => {
+    for (const item of items) {
       const lineSubtotal = item.unitPrice * item.quantity;
       const lineDiscount = (lineSubtotal * item.discountPercent) / 100;
       const taxableAmount = lineSubtotal - lineDiscount;
       const lineTax = (taxableAmount * item.taxPercent) / 100;
-      const lineTotal = taxableAmount + lineTax;
 
       subtotal += lineSubtotal;
       totalTax += lineTax;
       totalDiscount += lineDiscount;
-
-      return {
-        ...item,
-        discountAmount: lineDiscount,
-        taxAmount: lineTax,
-        lineTotal: lineTotal
-      };
-    });
+    }
 
     // Note: We don't update state here to avoid infinite loop since it's in useEffect triggered by items
     // But we use these values for the totals summary
@@ -338,22 +325,34 @@ export default function BillCreatePage() {
 
       let billId = id;
       if (isEdit) {
-        await api.put(`/purchase/bills/${id}`, payload);
+        const res = await api.put(`/purchase/bills/${id}`, payload);
+        if (!res.success) {
+          toast.error(res.message || res.error || "Failed to update Bill");
+          return;
+        }
         toast.success("Bill updated successfully");
       } else {
         const response = await api.post("/purchase/bills", payload);
+        if (!response.success) {
+          toast.error(response.message || response.error || "Failed to create Bill");
+          return;
+        }
         billId = response.data?.id;
         toast.success("Bill created successfully");
       }
 
       if (markAsPaid && billId) {
         const paymentPayload = {
-            amount: totals.totalAmount,
-            paymentMethod: "Bank Transfer",
-            paymentDate: new Date().toISOString(),
-            notes: "Initial payment at creation"
+          amount: totals.totalAmount,
+          paymentMethod: "Bank Transfer",
+          paymentDate: new Date().toISOString(),
+          notes: "Initial payment at creation"
         };
-        await api.post(`/purchase/bills/${billId}/payments`, paymentPayload);
+        const payRes = await api.post(`/purchase/bills/${billId}/payments`, paymentPayload);
+        if (!payRes.success) {
+          toast.error(payRes.message || payRes.error || "Bill saved, but failed to mark as paid");
+          return;
+        }
         toast.success("Bill marked as paid");
       }
 

@@ -102,7 +102,7 @@ export class BillsController extends BaseController {
   });
 
   get = this.handleRequest(async (req: Request) => {
-    const { id } = req.params;
+    const id = this.getParam(req, 'id');
     const bill = await prisma.vendorBill.findUnique({
       where: { id },
       include: {
@@ -217,7 +217,7 @@ export class BillsController extends BaseController {
   });
 
   update = this.handleRequest(async (req: Request) => {
-    const { id } = req.params;
+    const id = this.getParam(req, 'id');
     const { items, vendorId, vendorName, issueDate, dueDate, purchaseOrderId, currency, notes, terms } = req.body || {};
 
     if (!Array.isArray(items) || items.length === 0) {
@@ -307,7 +307,7 @@ export class BillsController extends BaseController {
   });
 
   delete = this.handleRequest(async (req: Request) => {
-    const { id } = req.params;
+    const id = this.getParam(req, 'id');
     const bill = await prisma.vendorBill.findUnique({
       where: { id },
       include: { payments: true }
@@ -320,7 +320,7 @@ export class BillsController extends BaseController {
   });
 
   recordPayment = this.handleRequest(async (req: Request) => {
-    const { id } = req.params;
+    const id = this.getParam(req, 'id');
     const { amount, paymentMethod, referenceNo, paymentDate, notes } = req.body || {};
     const userId = (req as any).user?.id || null;
 
@@ -383,7 +383,7 @@ export class BillsController extends BaseController {
   });
 
   void = this.handleRequest(async (req: Request) => {
-    const { id } = req.params;
+    const id = this.getParam(req, 'id');
     const bill = await prisma.vendorBill.findUnique({
       where: { id },
       include: { payments: true }

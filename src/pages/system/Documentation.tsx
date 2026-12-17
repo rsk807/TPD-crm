@@ -1,16 +1,14 @@
 import React from "react";
-import { 
-  BookOpen, 
-  Search, 
-  HelpCircle, 
-  ArrowRight, 
-  Zap, 
-  ShieldCheck, 
+import {
+  Search,
+  HelpCircle,
+  ArrowRight,
+  Zap,
+  ShieldCheck,
   Code,
   FileText
 } from "lucide-react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 

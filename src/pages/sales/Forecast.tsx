@@ -1,38 +1,27 @@
 import React, { useState, useEffect, useMemo } from "react";
-import { 
-  TrendingUp, 
-  DollarSign, 
-  Target, 
-  Trophy, 
-  Activity, 
-  Search, 
-  Filter, 
-  CalendarDays, 
-  Download, 
-  RefreshCcw, 
-  Plus, 
+import {
+  TrendingUp,
+  DollarSign,
+  Target,
+  Search,
+  Filter,
+  Download,
+  RefreshCcw,
+  Plus,
   FileText,
   ArrowUpRight,
   ArrowDownRight,
   Zap,
-  Users,
-  Star as StarIcon,
-  ChevronRight,
   PieChart as PieChartIcon,
   BarChart3,
-  LayoutGrid,
-  Loader2,
-  Trophy as TrophyIcon,
   ShieldCheck,
-  Building2,
-  Clock,
-  Briefcase
+  Clock
 } from "lucide-react";
-import { motion, AnimatePresence } from "motion/react";
+import { motion } from "motion/react";
 import { api } from "@/lib/api";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { 

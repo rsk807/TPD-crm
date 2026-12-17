@@ -43,7 +43,7 @@ export class PurchaseOrderController extends BaseController {
   });
 
   getPOById = this.handleRequest(async (req: Request) => {
-    const { id } = req.params;
+    const id = this.getParam(req, 'id');
     const po = await prisma.purchaseOrder.findUnique({
       where: { id },
       include: {
@@ -138,7 +138,7 @@ export class PurchaseOrderController extends BaseController {
   });
 
   updatePO = this.handleRequest(async (req: Request) => {
-    const { id } = req.params;
+    const id = this.getParam(req, 'id');
     const body = req.body || {};
     const userId = (req as any).user?.id || null;
     const { items, vendorId, vendorName, number, issueDate, expectedDelivery, deliveryDate, currency, discountType, discountValue, status, notes, terms } = body;
@@ -222,7 +222,7 @@ export class PurchaseOrderController extends BaseController {
   });
 
   deletePO = this.handleRequest(async (req: Request) => {
-    const { id } = req.params;
+    const id = this.getParam(req, 'id');
     const userId = (req as any).user?.id || null;
 
     const existing = await prisma.purchaseOrder.findUnique({ where: { id }, include: { receipts: true, bills: true } });
@@ -237,7 +237,7 @@ export class PurchaseOrderController extends BaseController {
   });
 
   receivePO = this.handleRequest(async (req: Request) => {
-    const { id } = req.params;
+    const id = this.getParam(req, 'id');
     const { items, receivedBy, notes, date } = req.body || {};
     const userId = (req as any).user?.id || null;
 
@@ -387,7 +387,7 @@ export class PurchaseOrderController extends BaseController {
   });
 
   createBillFromPO = this.handleRequest(async (req: Request) => {
-    const { id } = req.params;
+    const id = this.getParam(req, 'id');
     const userId = (req as any).user?.id || null;
 
     const result = await prisma.$transaction(async (tx) => {

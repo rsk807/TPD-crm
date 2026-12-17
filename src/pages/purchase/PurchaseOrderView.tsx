@@ -1,20 +1,16 @@
 import React, { useState, useEffect } from "react";
 import { useParams, useNavigate, Link } from "react-router-dom";
-import { 
-  ArrowLeft, 
-  Download, 
-  FileText, 
-  Truck, 
-  CreditCard, 
-  MoreHorizontal, 
-  Calendar, 
-  Building2, 
-  Package, 
-  Clock, 
-  User, 
-  CheckCircle2, 
-  XSquare, 
-  AlertCircle,
+import {
+  ArrowLeft,
+  Download,
+  FileText,
+  Truck,
+  MoreHorizontal,
+  Calendar,
+  Building2,
+  Package,
+  User,
+  XSquare,
   Hash,
   ChevronRight,
   Receipt,
@@ -34,10 +30,9 @@ import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { format } from "date-fns";
-import { 
-  calculateLineTotal, 
-  calculateProcurementTotals, 
-  formatCurrency 
+import {
+  calculateLineTotal,
+  formatCurrency
 } from "@/lib/procurement-calculations";
 
 export default function PurchaseOrderViewPage() {
@@ -74,24 +69,28 @@ export default function PurchaseOrderViewPage() {
       window.dispatchEvent(new Event("purchase-reports-updated"));
       
       fetchPO();
-    } catch (error) {
+    } catch {
       toast.error("Failed to update status");
     }
   };
 
   const handleCreateBill = async () => {
+    if (loading) return;
     try {
       setLoading(true);
       const response = await api.post(`/purchase/orders/${id}/create-bill`);
-      toast.success("Bill created successfully");
-      
-      // Dispatch events
-      window.dispatchEvent(new Event("purchase-data-updated"));
-      window.dispatchEvent(new Event("purchase-reports-updated"));
-      
-      // Redirect to Bill view or refresh?
-      fetchPO();
-    } catch (error) {
+      if (response.success) {
+        toast.success("Bill created successfully");
+
+        // Dispatch events
+        window.dispatchEvent(new Event("purchase-data-updated"));
+        window.dispatchEvent(new Event("purchase-reports-updated"));
+
+        fetchPO();
+      } else {
+        toast.error(response.message || response.error || "Failed to create bill");
+      }
+    } catch {
       toast.error("Failed to create bill");
     } finally {
       setLoading(false);

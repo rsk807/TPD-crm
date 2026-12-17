@@ -1,15 +1,14 @@
 import React, { useEffect, useState, useMemo } from "react";
-import { 
-  Plus, 
-  Search, 
-  Shield, 
-  Users, 
-  MoreVertical, 
-  Trash2, 
-  Edit2, 
+import {
+  Plus,
+  Search,
+  Shield,
+  Users,
+  MoreVertical,
+  Trash2,
+  Edit2,
   Key,
   Columns,
-  Check,
   X,
   Info
 } from "lucide-react";
@@ -117,7 +116,7 @@ export default function RolesPage() {
         } else {
           toast.error(response.message || "Failed to delete role");
         }
-      } catch (err) {
+      } catch {
         toast.error("Failed to delete role");
       }
     }
@@ -165,7 +164,7 @@ export default function RolesPage() {
           toast.error(res.message || "Failed to create role");
         }
       }
-    } catch (err) {
+    } catch {
       toast.error("Failed to save role record");
     } finally {
       setSavingRole(false);
@@ -191,7 +190,7 @@ export default function RolesPage() {
       } else {
         setSelectedPermissions([]);
       }
-    } catch (err) {
+    } catch {
       toast.error("Error fetching permission configurations");
     } finally {
       setLoadingPermissions(false);
@@ -239,7 +238,7 @@ export default function RolesPage() {
       } else {
         toast.error(res.message || "Failed to update permissions");
       }
-    } catch (err) {
+    } catch {
       toast.error("Server error while assigning permissions");
     } finally {
       setSavingPermissions(false);

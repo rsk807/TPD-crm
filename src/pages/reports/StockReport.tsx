@@ -1,12 +1,9 @@
 import React, { useState, useEffect, useCallback } from "react";
-import { 
-  BarChart3, 
-  Calendar, 
-  Download, 
-  Package, 
-  AlertTriangle, 
-  Box, 
-  Search, 
+import {
+  Download,
+  Package,
+  AlertTriangle,
+  Box,
   RefreshCcw,
   Warehouse as WarehouseIcon
 } from "lucide-react";
@@ -33,7 +30,6 @@ import {
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Input } from "@/components/ui/input";
 import { 
   Select, 
   SelectContent, 
@@ -77,7 +73,7 @@ export default function StockReport() {
       if (whRes.success && whRes.data) {
         setWarehouses(Array.isArray(whRes.data) ? whRes.data : []);
       }
-    } catch (error) {
+    } catch {
       toast.error("Failed to load inventory stock report from database");
     } finally {
       setLoading(false);

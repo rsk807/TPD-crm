@@ -1,30 +1,25 @@
 import React, { useState, useEffect, useMemo } from "react";
-import { 
-  Plus, 
-  Tag, 
+import {
+  Plus,
+  Tag,
   Search as SearchIcon,
   Edit2,
   Trash2,
   Timer,
-  Columns,
-  Check,
-  X,
-  MoreVertical,
-  SlidersHorizontal,
+  Columns
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { 
-  DropdownMenu, 
-  DropdownMenuContent, 
-  DropdownMenuItem, 
+import {
+  DropdownMenu,
+  DropdownMenuContent,
   DropdownMenuTrigger,
   DropdownMenuCheckboxItem,
   DropdownMenuGroup,
   DropdownMenuLabel,
-  DropdownMenuSeparator,
+  DropdownMenuSeparator
 } from "@/components/ui/dropdown-menu";
 import { 
   Dialog, 
@@ -166,7 +161,7 @@ export default function SupportCategoriesPage() {
         } else {
           toast.error(res.message || "Failed to delete category");
         }
-      } catch (e) {
+      } catch {
         toast.error("Failed to delete category");
       }
     }
@@ -186,7 +181,7 @@ export default function SupportCategoriesPage() {
         toast.success("Status updated");
         loadCategories();
       }
-    } catch (e) {
+    } catch {
       toast.error("Failed to update status");
     }
   };
@@ -227,7 +222,7 @@ export default function SupportCategoriesPage() {
           loadCategories();
         }
       }
-    } catch (e) {
+    } catch {
       toast.error("Failed to save category");
     }
 

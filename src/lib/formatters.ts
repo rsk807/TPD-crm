@@ -13,11 +13,11 @@
 
 export const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export function isRawUuid(value: any): boolean {
+export function isRawUuid(value: unknown): boolean {
   return typeof value === "string" && UUID_REGEX.test(value.trim());
 }
 
-export function isInvalidValue(val: any): boolean {
+export function isInvalidValue(val: unknown): boolean {
   if (val === null || val === undefined) return true;
   if (typeof val === "number" && isNaN(val)) return true;
   if (typeof val === "object" && !(val instanceof Date)) {
@@ -33,7 +33,7 @@ export function isInvalidValue(val: any): boolean {
 /**
  * Universal safe string formatter
  */
-export function formatSafeText(val: any, fallback = "—"): string {
+export function formatSafeText(val: unknown, fallback = "—"): string {
   if (isInvalidValue(val)) return fallback;
   if (isRawUuid(val)) return fallback;
   
@@ -48,12 +48,15 @@ export function formatSafeText(val: any, fallback = "—"): string {
  * Universal safe date & time formatter
  */
 export function formatSafeDate(
-  dateVal: any,
+  dateVal: unknown,
   options: { includeTime?: boolean; format?: "short" | "medium" | "long" } = {},
   fallback = "—"
 ): string {
   if (!dateVal || isInvalidValue(dateVal)) return fallback;
   try {
+    if (typeof dateVal !== "string" && typeof dateVal !== "number" && !(dateVal instanceof Date)) {
+      return fallback;
+    }
     const d = new Date(dateVal);
     if (isNaN(d.getTime())) return fallback;
     // Guard against 1970 UNIX epoch zero dates
@@ -83,7 +86,7 @@ export function formatSafeDate(
  * Universal safe currency formatter
  */
 export function formatSafeCurrency(
-  amount: any,
+  amount: unknown,
   currency = "USD",
   fallback = "$0.00"
 ): string {
@@ -105,7 +108,7 @@ export function formatSafeCurrency(
  * Universal safe numeric formatter
  */
 export function formatSafeNumber(
-  val: any,
+  val: unknown,
   decimals = 0,
   fallback = "0"
 ): string {
@@ -124,7 +127,7 @@ export function formatSafeNumber(
 /**
  * Formats enum / uppercase identifiers into human-readable Title Case
  */
-export function formatSafeEnum(val: any, fallback = "—"): string {
+export function formatSafeEnum(val: unknown, fallback = "—"): string {
   if (isInvalidValue(val)) return fallback;
   const str = String(val).trim();
   return str

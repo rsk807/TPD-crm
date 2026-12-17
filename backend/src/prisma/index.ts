@@ -43,8 +43,9 @@ function buildExtendedClient(base: PrismaClient) {
         const execute = async (attempt = 1): Promise<unknown> => {
           try {
             return await query(args);
-          } catch (error: any) {
-            const errorMsg = error?.message || '';
+          } catch (error: unknown) {
+            const errObj = error as { message?: string; code?: string };
+            const errorMsg = errObj?.message || '';
             const errorStr = String(error);
 
             const isTransientPoolError =
@@ -52,17 +53,17 @@ function buildExtendedClient(base: PrismaClient) {
               errorMsg.includes('terminating connection') ||
               errorMsg.includes('administrator command') ||
               errorStr.includes('E57P01') ||
-              error?.code === 'P2024' ||
-              error?.code === 'P1017' ||
-              error?.code === 'P1001' ||
-              error?.code === 'P1008';
+              errObj?.code === 'P2024' ||
+              errObj?.code === 'P1017' ||
+              errObj?.code === 'P1001' ||
+              errObj?.code === 'P1008';
 
             if (SAFE_READ_OPERATIONS.has(operation) && attempt <= 3 && isTransientPoolError) {
               if (
                 errorMsg.includes('E57P01') ||
                 errorStr.includes('E57P01') ||
                 errorMsg.includes('administrator command') ||
-                error?.code === 'P1017'
+                errObj?.code === 'P1017'
               ) {
                 await base.$disconnect().catch(() => {});
               }
@@ -102,7 +103,7 @@ function buildPrismaBundle(dbUrl?: string): PrismaBundle {
     ],
   });
 
-  base.$on('error' as never, (e: any) => {
+  base.$on('error' as never, (e: { message?: string }) => {
     const errorMsg = e.message || String(e);
     const isIgnorable = 
       errorMsg.includes('E57P01') || 
@@ -115,17 +116,17 @@ function buildPrismaBundle(dbUrl?: string): PrismaBundle {
     }
   });
 
-  base.$on('warn' as never, (e: any) => {
+  base.$on('warn' as never, (e: { message?: string }) => {
     console.warn(`prisma:warn`, e.message || e);
   });
 
-  base.$on('info' as never, (e: any) => {
+  base.$on('info' as never, (e: { message?: string }) => {
     if (!e.message?.includes('Engine')) {
       console.info(`prisma:info`, e.message || e);
     }
   });
 
-  base.$on('query' as never, (e: any) => {
+  base.$on('query' as never, (e: { query?: string; duration?: number }) => {
     if (process.env.DEBUG_PRISMA === 'true') {
       console.log(`prisma:query ${e.query} - ${e.duration}ms`);
     }

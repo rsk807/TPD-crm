@@ -1,19 +1,17 @@
 import React, { useState, useEffect } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { 
-  ArrowLeft, 
-  Printer, 
-  Copy, 
-  Send, 
-  Download, 
-  Edit2, 
-  Trash2, 
-  Calendar, 
+import {
+  ArrowLeft,
+  Printer,
+  Copy,
+  Send,
+  Edit2,
+  Trash2,
+  Calendar,
   FileText,
   User,
   ShoppingBag,
   MoreVertical,
-  Briefcase,
   CheckCircle2,
   Clock,
   ExternalLink,
@@ -72,7 +70,7 @@ export function QuotationViewPage() {
         toast.success("Successfully created a copy.");
         navigate(`/sales/quotations/${res.data.id}/edit`);
       }
-    } catch (err) {
+    } catch {
       toast.error("Failed to duplicate.");
     }
   };
@@ -84,7 +82,7 @@ export function QuotationViewPage() {
         toast.success("Quotation has been converted to an order.");
         navigate(`/sales/orders/${res.data.id}`);
       }
-    } catch (err) {
+    } catch {
       toast.error("Failed to convert.");
     }
   };
@@ -107,7 +105,7 @@ export function QuotationViewPage() {
       } else {
         toast.error(res.message || "Failed to delete.");
       }
-    } catch (err) {
+    } catch {
       toast.error("Failed to delete.");
     } finally {
       setDeleteLoading(false);

@@ -1,28 +1,18 @@
 import React, { useState, useEffect, useCallback } from "react";
-import { 
-  Plus, 
-  Filter, 
-  Package,
+import {
+  Plus,
   AlertTriangle,
   ArrowUpRight,
   History,
-  ChevronRight,
   Search as SearchIcon,
   Activity,
   Warehouse,
   Box,
   RefreshCw,
   User as UserIcon,
-  ArrowUpLeft,
-  ArrowDownRight,
   ClipboardList,
   Calendar,
-  Info,
-  ArrowRight,
-  TrendingDown,
-  TrendingUp,
-  FileText,
-  Clock
+  ArrowRight
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { usePermission } from "@/lib/AuthContext";

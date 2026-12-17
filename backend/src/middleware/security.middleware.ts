@@ -100,12 +100,12 @@ export const securityHeadersMiddleware = (req: Request, res: Response, next: Nex
  */
 const SENSITIVE_KEY_PATTERNS = /password|newPassword|currentPassword|token|secret|apiKey|authorization|cookie/i;
 
-export const redactLogData = (data: any): any => {
+export const redactLogData = (data: unknown): unknown => {
   if (!data || typeof data !== 'object') return data;
   if (Array.isArray(data)) return data.map(redactLogData);
 
-  const sanitized: Record<string, any> = {};
-  for (const [key, value] of Object.entries(data)) {
+  const sanitized: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(data as Record<string, unknown>)) {
     if (SENSITIVE_KEY_PATTERNS.test(key)) {
       sanitized[key] = '[REDACTED]';
     } else if (typeof value === 'object' && value !== null) {

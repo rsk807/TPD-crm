@@ -1,16 +1,10 @@
 import React, { useState, useEffect, useMemo, useCallback } from "react";
-import { 
-  Plus, 
-  Search as SearchIcon, 
-  Edit2, 
-  Trash2, 
-  Filter,
-  Download,
+import {
+  Plus,
+  Search as SearchIcon,
+  Edit2,
+  Trash2,
   MoreVertical,
-  Check,
-  X,
-  Palette,
-  Calendar,
   Layers,
   RefreshCw
 } from "lucide-react";
@@ -74,7 +68,7 @@ export default function FinanceCategoriesPage() {
       if (res.success && res.data) {
         setCategories(Array.isArray(res.data) ? res.data : []);
       }
-    } catch (err) {
+    } catch {
       toast.error("Failed to load categories from database");
     } finally {
       setLoading(false);
@@ -137,7 +131,7 @@ export default function FinanceCategoriesPage() {
           toast.error(res.message || "Failed to create category");
         }
       }
-    } catch (e: any) {
+    } catch {
       toast.error("Failed to save category");
     }
   };
@@ -157,7 +151,7 @@ export default function FinanceCategoriesPage() {
       } else {
         toast.error(res.message || "Failed to delete category");
       }
-    } catch (e) {
+    } catch {
       toast.error("Failed to delete category");
     } finally {
       setDeleteLoading(false);
@@ -177,7 +171,7 @@ export default function FinanceCategoriesPage() {
         toast.success(`Category ${newStatus ? 'activated' : 'deactivated'}`);
         loadCategories();
       }
-    } catch (e) {
+    } catch {
       toast.error("Failed to update category status");
     }
   };

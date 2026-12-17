@@ -2,7 +2,6 @@ import React, { useState } from "react";
 import {
   Dialog,
   DialogContent,
-  DialogHeader,
   DialogTitle,
   DialogDescription,
   DialogFooter,
@@ -57,8 +56,8 @@ export function ResetPasswordDialog({
       } else {
         toast.error(res.message || "Failed to reset password");
       }
-    } catch (err: any) {
-      toast.error(err.message || "An error occurred while resetting password");
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "An error occurred while resetting password");
     } finally {
       setSubmitting(false);
     }

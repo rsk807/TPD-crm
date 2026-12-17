@@ -61,7 +61,7 @@ export function LoginPage() {
       } else {
         toast.error("Invalid email or password");
       }
-    } catch (error) {
+    } catch {
       toast.error("An error occurred during login");
     } finally {
       setIsSubmitting(false);
@@ -77,20 +77,21 @@ export function LoginPage() {
     setIsResetSubmitting(true);
 
     try {
-      const res = await fetch("/api/auth/request-password-reset", {
+      const response = await fetch("/api/auth/request-password-reset", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: resetEmail }),
-      }).then((r) => r.json());
+      });
+      const res = await response.json().catch(() => ({}));
 
-      if (res.success || res.message) {
+      if (response.ok && res.success) {
         toast.success(res.message || "Password reset request submitted");
         setResetDialogOpen(false);
         setResetEmail("");
       } else {
-        toast.error(res.error || "Failed to submit reset request");
+        toast.error(res.message || res.error || "Failed to submit reset request");
       }
-    } catch (err) {
+    } catch {
       toast.error("Network error while requesting password reset");
     } finally {
       setIsResetSubmitting(false);

@@ -188,7 +188,7 @@ export class InventoryController extends BaseController {
   });
 
   get = this.handleRequest(async (req: Request) => {
-    const { id } = req.params;
+    const id = this.getParam(req, 'id');
     const item = await prisma.inventory.findUnique({
       where: { id },
       include: {
@@ -275,7 +275,7 @@ export class InventoryController extends BaseController {
   });
 
   update = this.handleRequest(async (req: Request) => {
-    const { id } = req.params;
+    const id = this.getParam(req, 'id');
     const body = req.body || {};
     const cleanId = (val: unknown) => (!val || val === 'none' ? null : String(val));
 
@@ -323,14 +323,14 @@ export class InventoryController extends BaseController {
   });
 
   delete = this.handleRequest(async (req: Request) => {
-    const { id } = req.params;
+    const id = this.getParam(req, 'id');
     return await prisma.inventory.delete({
       where: { id }
     });
   });
 
   adjustStock = this.handleRequest(async (req: Request) => {
-    const productId = req.params.id || req.body.productId;
+    const productId = this.getParam(req, 'id') || req.body.productId;
     const { warehouseId, type, quantity, reason, notes, referenceType, referenceId, date } = req.body;
     const userId = (req as any).user?.id || null;
     
@@ -453,24 +453,40 @@ export class InventoryController extends BaseController {
   });
 
   createCategory = this.handleRequest(async (req: Request) => {
-    const { id, ...data } = req.body;
-    if (!data.slug) {
-      data.slug = data.name.toLowerCase().replace(/ /g, '-').replace(/[^\w-]+/g, '');
+    const { name, slug, description, status } = req.body || {};
+    if (typeof name !== 'string' || !name.trim()) {
+      throw { status: 400, message: 'Category name is required' };
     }
-    return await prisma.inventoryCategory.create({ data });
+    const cleanName = name.trim();
+    const cleanSlug = (typeof slug === 'string' && slug.trim())
+      ? slug.trim()
+      : cleanName.toLowerCase().replace(/ /g, '-').replace(/[^\w-]+/g, '');
+    return await prisma.inventoryCategory.create({
+      data: {
+        name: cleanName,
+        slug: cleanSlug,
+        description: typeof description === 'string' ? description.trim() : null,
+        status: typeof status === 'string' && status.trim() ? status.trim() : 'Active',
+      },
+    });
   });
 
   updateCategory = this.handleRequest(async (req: Request) => {
-    const { id } = req.params;
-    const { id: _, ...data } = req.body;
+    const id = this.getParam(req, 'id');
+    const { name, slug, description, status } = req.body || {};
+    const data: { name?: string; slug?: string; description?: string | null; status?: string } = {};
+    if (typeof name === 'string' && name.trim()) data.name = name.trim();
+    if (typeof slug === 'string' && slug.trim()) data.slug = slug.trim();
+    if (description !== undefined) data.description = typeof description === 'string' ? description.trim() : null;
+    if (typeof status === 'string' && status.trim()) data.status = status.trim();
     return await prisma.inventoryCategory.update({
-        where: { id },
-        data
+      where: { id },
+      data,
     });
   });
 
   deleteCategory = this.handleRequest(async (req: Request) => {
-    const { id } = req.params;
+    const id = this.getParam(req, 'id');
     // Check if category has products
     const productsCount = await prisma.inventory.count({
         where: { categoryId: id }

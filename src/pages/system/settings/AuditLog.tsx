@@ -1,15 +1,8 @@
 import React, { useState, useEffect, useCallback } from "react";
-import { 
-  Activity, 
-  Search, 
-  Filter, 
-  Download, 
-  User as UserIcon, 
-  Clock, 
-  ShieldCheck, 
-  AlertTriangle,
-  FileText,
-  Monitor,
+import {
+  Activity,
+  Search,
+  Download,
   Loader2,
   RefreshCcw
 } from "lucide-react";
@@ -30,12 +23,11 @@ import { api } from "@/lib/api";
 import { downloadCsv } from "@/lib/spreadsheet";
 import { toast } from "sonner";
 import { format } from "date-fns";
-import { 
-  resolveUserDisplay, 
-  resolveUserAvatar, 
-  resolveUserInitials, 
-  registerGlobalEntities, 
-  getActiveUsers 
+import {
+  resolveUserDisplay,
+  resolveUserAvatar,
+  resolveUserInitials,
+  registerGlobalEntities
 } from "@/lib/resolvers";
 
 export default function AuditLogPage() {
@@ -60,7 +52,7 @@ export default function AuditLogPage() {
         registerGlobalEntities(usersRes.data, 'user');
       }
       if (!logsRes.success) toast.error(logsRes.message || "Failed to load audit logs");
-    } catch (error) {
+    } catch {
       toast.error("Failed to load audit logs");
     } finally {
       setLoading(false);

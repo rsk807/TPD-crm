@@ -6,26 +6,21 @@
  */
 
 import React, { useState, useRef, useEffect } from "react";
-import { 
-  User, 
-  Mail, 
-  Phone, 
-  Briefcase, 
-  Globe, 
-  Shield, 
-  Lock, 
-  Camera, 
-  Trash2, 
-  CheckCircle2, 
-  AlertCircle, 
-  KeyRound, 
-  Building2, 
-  MapPin, 
-  Calendar, 
-  Loader2, 
-  Eye, 
+import {
+  User,
+  Mail,
+  Phone,
+  Briefcase,
+  Globe,
+  Shield,
+  Lock,
+  Camera,
+  Trash2,
+  CheckCircle2,
+  KeyRound,
+  Loader2,
+  Eye,
   EyeOff,
-  Sparkles,
   Info
 } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -45,8 +40,8 @@ import { Separator } from "@/components/ui/separator";
 import { useAuth } from "@/lib/AuthContext";
 import { api } from "@/lib/api";
 import { toast } from "sonner";
-import { formatSafeText, formatSafeDate } from "@/lib/formatters";
-import { resolveUserAvatar, resolveUserInitials, formatUserFullName } from "@/lib/resolvers";
+import { formatSafeDate } from "@/lib/formatters";
+import { resolveUserInitials, formatUserFullName } from "@/lib/resolvers";
 
 const TIMEZONES = [
   { value: "UTC", label: "UTC (Coordinated Universal Time)" },
@@ -194,7 +189,7 @@ export function ProfilePage() {
       } else {
         toast.error(res.message || "Failed to remove avatar.");
       }
-    } catch (err: any) {
+    } catch {
       toast.error("Failed to remove avatar.");
     } finally {
       setUploadingAvatar(false);

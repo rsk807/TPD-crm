@@ -23,13 +23,9 @@ import { DataPagination } from "@/components/common/DataPagination";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
-import { 
-  Dialog, 
-  DialogContent, 
-  DialogHeader, 
-  DialogTitle, 
-  DialogFooter,
-  DialogDescription,
+import {
+  Dialog,
+  DialogContent,
   DialogTrigger
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
@@ -50,7 +46,6 @@ import {
   DropdownMenuCheckboxItem,
   DropdownMenuGroup
 } from "@/components/ui/dropdown-menu";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
@@ -160,7 +155,7 @@ export default function DepartmentsPage() {
       if (res.success) {
         setDepartments(res.data);
       }
-    } catch (error) {
+    } catch {
       toast.error("Failed to fetch departments");
     } finally {
       if (showLoader) setLoading(false);
@@ -215,7 +210,7 @@ export default function DepartmentsPage() {
       } else {
         toast.error(res.message || "Failed to delete department");
       }
-    } catch (error) {
+    } catch {
       toast.error("Failed to delete department");
     } finally {
       setDeleteLoading(false);

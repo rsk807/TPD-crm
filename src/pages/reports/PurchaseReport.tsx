@@ -1,16 +1,10 @@
 import React, { useState, useEffect, useCallback } from "react";
-import { 
-  BarChart3, 
-  Calendar, 
-  Download, 
-  TrendingUp, 
-  Search, 
-  Package, 
-  Truck, 
-  Clock, 
-  DollarSign, 
-  Filter, 
-  CheckCircle2, 
+import {
+  Calendar,
+  Download,
+  Package,
+  Truck,
+  DollarSign,
   RefreshCcw,
   X
 } from "lucide-react";
@@ -68,7 +62,7 @@ export default function PurchaseReport() {
       if (res.success && res.data) {
         setReportData(res.data);
       }
-    } catch (error) {
+    } catch {
       toast.error("Failed to load purchase report data from database");
     } finally {
       setLoading(false);

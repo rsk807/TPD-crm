@@ -1,4 +1,4 @@
-import { Request, Response } from 'express';
+import { Request } from 'express';
 import { BaseController } from '../../controllers/base.controller.js';
 import prisma from '../../prisma/index.js';
 import { HttpStatus } from '../../utils/response.js';
@@ -42,7 +42,7 @@ export class PermissionController extends BaseController {
     });
   });
 
-  create = this.handleRequest(async (req: Request, res: Response) => {
+  create = this.handleRequest(async (req: Request) => {
     const { name, module, description } = req.body;
 
     if (!name || typeof name !== 'string' || !name.trim()) {
@@ -101,8 +101,8 @@ export class PermissionController extends BaseController {
     };
   });
 
-  update = this.handleRequest(async (req: Request, res: Response) => {
-    const { id } = req.params;
+  update = this.handleRequest(async (req: Request) => {
+    const id = this.getParam(req, 'id');
     const { name, module, description } = req.body;
 
     if (!name || typeof name !== 'string' || !name.trim()) {
@@ -176,8 +176,8 @@ export class PermissionController extends BaseController {
     };
   });
 
-  delete = this.handleRequest(async (req: Request, res: Response) => {
-    const { id } = req.params;
+  delete = this.handleRequest(async (req: Request) => {
+    const id = this.getParam(req, 'id');
 
     const targetPermission = await prisma.permission.findUnique({
       where: { id }

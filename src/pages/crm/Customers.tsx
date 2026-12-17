@@ -1,15 +1,13 @@
 import React, { useState, useEffect, useMemo } from "react";
-import { 
-  Plus, 
-  Search, 
+import {
+  Plus,
+  Search,
   MoreVertical,
   Edit2,
   Trash2,
   Download,
   Filter,
   Columns,
-  ChevronLeft,
-  ChevronRight,
   Eye,
   Mail,
   Phone,
@@ -29,17 +27,13 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { cn } from "@/lib/utils";
 import { DataPagination } from "@/components/common/DataPagination";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
-import { 
-  Dialog, 
-  DialogContent, 
-  DialogHeader, 
-  DialogTitle, 
-  DialogFooter,
-  DialogDescription,
+import {
+  Dialog,
+  DialogContent,
   DialogTrigger
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
@@ -60,7 +54,6 @@ import {
   DropdownMenuCheckboxItem,
   DropdownMenuGroup
 } from "@/components/ui/dropdown-menu";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
@@ -173,7 +166,7 @@ export default function CustomersPage() {
       } else {
         setCustomers([]);
       }
-    } catch (error) {
+    } catch {
       toast.error("Failed to fetch customers");
       setCustomers([]);
     } finally {
@@ -269,7 +262,7 @@ export default function CustomersPage() {
       } else {
         toast.error(res.message || "Failed to delete customer");
       }
-    } catch (error) {
+    } catch {
       toast.error("Failed to delete customer");
     } finally {
       setDeleteLoading(false);

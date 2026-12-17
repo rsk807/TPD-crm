@@ -1,20 +1,16 @@
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
-import { 
-  ArrowLeft, 
-  Printer, 
-  Download, 
-  Send, 
-  Trash2, 
-  Receipt, 
-  CheckCircle2, 
-  Clock, 
-  AlertCircle,
+import {
+  ArrowLeft,
+  Printer,
+  Download,
+  Send,
+  Trash2,
+  Receipt,
+  Clock,
   Building2,
   Calendar,
-  User,
   Hash,
-  CreditCard,
   DollarSign,
   Info,
   Loader2,
@@ -23,7 +19,7 @@ import {
   Undo2
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { 
   DropdownMenu, 
@@ -69,7 +65,7 @@ export default function PaymentViewPage() {
         setPayment(res.data);
         setRefundData(prev => ({ ...prev, amount: res.data.amount }));
       }
-    } catch (error) {
+    } catch {
       toast.error("Failed to load payment details");
     } finally {
       setLoading(false);
@@ -93,7 +89,7 @@ export default function PaymentViewPage() {
         setRefundSheetOpen(false);
         fetchPayment();
       }
-    } catch (error) {
+    } catch {
       toast.error("Failed to process refund");
     } finally {
       setProcessingRefund(false);
@@ -129,7 +125,7 @@ export default function PaymentViewPage() {
       } else {
         toast.error(res.message || "Failed to delete payment record");
       }
-    } catch (error) {
+    } catch {
       toast.error("Failed to delete payment record");
     } finally {
       setDeleteLoading(false);

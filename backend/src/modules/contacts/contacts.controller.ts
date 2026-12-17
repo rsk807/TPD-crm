@@ -83,7 +83,7 @@ export class ContactsController extends BaseController {
     const ownershipFilter = await getOwnershipFilter(req, 'contacts');
     return await findScopedOrThrow(
       prisma.contact,
-      req.params.id,
+      this.getParam(req, 'id'),
       ownershipFilter,
       'Contact',
       {
@@ -134,8 +134,9 @@ export class ContactsController extends BaseController {
   });
 
   update = this.handleRequest(async (req: Request) => {
+    const id = this.getParam(req, 'id');
     const ownershipFilter = await getOwnershipFilter(req, 'contacts');
-    const existing = await findScopedOrThrow<any>(prisma.contact, req.params.id, ownershipFilter, 'Contact');
+    const existing = await findScopedOrThrow<any>(prisma.contact, id, ownershipFilter, 'Contact');
     const updateData = pickContactFields(req.body || {});
 
     const activeUser = (req as any).user;
@@ -149,7 +150,7 @@ export class ContactsController extends BaseController {
     }
 
     return await prisma.contact.update({
-      where: { id: req.params.id },
+      where: { id },
       data: updateData,
       include: {
         customer: {
@@ -163,11 +164,12 @@ export class ContactsController extends BaseController {
   });
 
   delete = this.handleRequest(async (req: Request) => {
+    const id = this.getParam(req, 'id');
     const ownershipFilter = await getOwnershipFilter(req, 'contacts');
-    await findScopedOrThrow(prisma.contact, req.params.id, ownershipFilter, 'Contact');
+    await findScopedOrThrow(prisma.contact, id, ownershipFilter, 'Contact');
 
     return await prisma.contact.delete({
-      where: { id: req.params.id }
+      where: { id }
     });
   });
 }

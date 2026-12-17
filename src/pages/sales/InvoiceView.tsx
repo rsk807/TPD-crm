@@ -1,19 +1,17 @@
 import React, { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
-import { 
-  ArrowLeft, 
-  Download, 
-  Send, 
-  FileText, 
-  Calendar, 
-  User, 
+import {
+  ArrowLeft,
+  Download,
+  Send,
+  FileText,
+  Calendar,
+  User,
   CreditCard,
-  Plus,
   MoreVertical,
   Printer,
   History,
   CheckCircle2,
-  Clock,
   AlertCircle,
   Ban,
   Trash2,
@@ -22,8 +20,7 @@ import {
   Mail,
   Loader2,
   ExternalLink,
-  ChevronRight,
-  Info
+  ChevronRight
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -41,24 +38,6 @@ import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { format } from "date-fns";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
-import { 
-  Dialog, 
-  DialogContent, 
-  DialogHeader, 
-  DialogTitle, 
-  DialogFooter,
-  DialogDescription
-} from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
-import { 
-  Select, 
-  SelectContent, 
-  SelectItem, 
-  SelectTrigger, 
-  SelectValue 
-} from "@/components/ui/select";
 
 export function InvoiceViewPage() {
   const { id } = useParams();
@@ -76,7 +55,7 @@ export function InvoiceViewPage() {
       } else {
         toast.error("Failed to load invoice");
       }
-    } catch (error) {
+    } catch {
       toast.error("Failed to load invoice");
     } finally {
       setLoading(false);
@@ -118,7 +97,7 @@ export function InvoiceViewPage() {
       } else {
         toast.error(res.message || "Failed to void invoice");
       }
-    } catch (error) {
+    } catch {
       toast.error("Failed to void invoice");
     } finally {
       setVoidLoading(false);
@@ -132,7 +111,7 @@ export function InvoiceViewPage() {
         toast.success("Invoice duplicated as draft");
         navigate(`/sales/invoices/${res.data.id}/edit`);
       }
-    } catch (error) {
+    } catch {
       toast.error("Failed to duplicate invoice");
     }
   };

@@ -1,15 +1,13 @@
-import React, { useState, useEffect, useMemo } from "react";
-import { 
-  Plus, 
-  Search, 
-  Filter, 
-  Download, 
-  Wallet, 
-  MoreVertical,
+import React, { useState, useEffect } from "react";
+import {
+  Plus,
+  Search,
+  Filter,
+  Download,
+  Wallet,
   Eye,
   FileText,
   Trash2,
-  Calendar,
   MoreHorizontal,
   CreditCard,
   Building2,
@@ -21,7 +19,6 @@ import {
   History,
   Clock,
   Loader2,
-  AlertCircle,
   Undo2,
   DollarSign
 } from "lucide-react";
@@ -134,7 +131,7 @@ export default function PaymentsPage() {
         link.remove();
         toast.success("Payments export generated successfully");
       }
-    } catch (error) {
+    } catch {
       toast.error("Failed to generate export");
     }
   };
@@ -151,7 +148,7 @@ export default function PaymentsPage() {
       } else {
         toast.error(res.message || "Failed to delete payment");
       }
-    } catch (err) {
+    } catch {
       toast.error("Failed to delete payment");
     } finally {
       setDeleteLoading(false);

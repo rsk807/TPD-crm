@@ -1,82 +1,45 @@
 import React, { useState, useEffect, useMemo } from "react";
-import { 
-  Plus, 
-  Search, 
-  Filter, 
-  Download, 
-  LayoutGrid, 
+import {
+  Plus,
+  Search,
+  Filter,
+  Download,
+  LayoutGrid,
   List as ListIcon,
-  MoreVertical,
   MoreHorizontal,
   Target,
   TrendingUp,
-  CreditCard,
-  User,
-  Calendar,
-  MessageSquare,
-  ChevronDown,
-  Trash2,
   Edit2,
-  CheckCircle2,
-  XCircle,
-  Clock,
-  Briefcase,
   Building2,
-  ExternalLink,
   Loader2,
-  ChevronRight,
   Zap,
-  ArrowRight,
-  GripVertical,
   CalendarDays,
   DollarSign,
   Users,
   Activity,
-  BarChart3,
-  PieChart as PieChartIcon,
-  Tag as TagIcon,
   SearchCheck,
-  AlertCircle,
-  Save,
   Phone,
   Mail,
-  Video,
-  FileText,
-  Share2,
-  Flame,
   ArrowUpRight,
   ArrowDownRight,
   Layout,
-  Building,
   Star,
   Trophy
 } from "lucide-react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { api } from "@/lib/api";
 import { toast } from "sonner";
 import { motion, AnimatePresence } from "motion/react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { 
-  DropdownMenu, 
-  DropdownMenuContent, 
-  DropdownMenuItem, 
-  DropdownMenuTrigger,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuGroup
-} from "@/components/ui/dropdown-menu";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { cn } from "@/lib/utils";
-import { 
-  Dialog, 
-  DialogContent, 
-  DialogHeader, 
-  DialogTitle, 
-  DialogTrigger,
-  DialogFooter,
+import {
+  Dialog,
+  DialogContent,
+  DialogTitle,
   DialogDescription
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
@@ -87,25 +50,16 @@ import {
   SelectTrigger, 
   SelectValue 
 } from "@/components/ui/select";
-import { Textarea } from "@/components/ui/textarea";
 
 // Recharts
-import { 
-  ResponsiveContainer, 
-  AreaChart, 
-  Area, 
-  XAxis, 
-  YAxis, 
-  CartesianGrid, 
-  Tooltip, 
-  BarChart, 
-  Bar, 
-  PieChart, 
-  Cell, 
-  Pie,
-  Legend,
-  LineChart,
-  Line
+import {
+  ResponsiveContainer,
+  AreaChart,
+  Area,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip
 } from "recharts";
 
 // DND Imports
@@ -122,11 +76,10 @@ import {
   DragEndEvent,
 } from "@dnd-kit/core";
 import {
-  arrayMove,
   SortableContext,
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
-  useSortable,
+  useSortable
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 
@@ -181,7 +134,7 @@ export default function PipelinePage() {
     try {
       const response = await api.get('/leads', { limit: 100, search });
       if (response.success) setLeads(response.data.items || []);
-    } catch (error) {
+    } catch {
       toast.error("Failed to fetch pipeline data");
     } finally {
       setLoading(false);
@@ -249,7 +202,7 @@ export default function PipelinePage() {
     try {
       await api.patch(`/leads/${leadId}/stage`, { pipelineStage: lead.pipelineStage, sortOrder: 0 });
       toast.success("Stage updated");
-    } catch (error) {
+    } catch {
       toast.error("Failed to sync stage");
       fetchLeads();
     }
@@ -295,7 +248,7 @@ export default function PipelinePage() {
         setIsModalOpen(false);
         fetchLeads();
       }
-    } catch (error) {
+    } catch {
       toast.error("Operation failed");
     } finally {
       setIsSubmitting(false);

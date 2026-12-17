@@ -1,11 +1,10 @@
-import { Request } from 'express';
 import { BaseController } from '../../controllers/base.controller.js';
 import prisma from '../../prisma/index.js';
 import { startOfMonth, endOfMonth, startOfYear, endOfYear, subMonths } from 'date-fns';
 import { decimalToNumber, toDecimal } from '../../utils/calculations.js';
 
 export class FinanceDashboardController extends BaseController {
-  getStats = this.handleRequest(async (req: Request) => {
+  getStats = this.handleRequest(async () => {
     const now = new Date();
     const mtdStart = startOfMonth(now);
     const mtdEnd = endOfMonth(now);

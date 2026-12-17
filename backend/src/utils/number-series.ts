@@ -1,7 +1,10 @@
-import prisma from '../prisma/index.js';
+import prisma, { type ExtendedTransactionClient } from '../prisma/index.js';
 
-export const getAndIncrementNextNumber = async (key: string, transactionClient?: any): Promise<string> => {
-  const getNext = async (tx: any) => {
+export const getAndIncrementNextNumber = async (
+  key: string,
+  transactionClient?: ExtendedTransactionClient
+): Promise<string> => {
+  const getNext = async (tx: ExtendedTransactionClient) => {
     // Standardize key to lowercase to avoid casing duplicates
     const searchKey = key.toLowerCase();
     
@@ -39,5 +42,5 @@ export const getAndIncrementNextNumber = async (key: string, transactionClient?:
     return await getNext(transactionClient);
   }
 
-  return await (prisma as any).$transaction(getNext);
+  return await prisma.$transaction(async (tx) => getNext(tx));
 };

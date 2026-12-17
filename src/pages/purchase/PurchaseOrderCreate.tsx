@@ -1,19 +1,16 @@
 import React, { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
-import { 
-  Save, 
-  Send, 
-  Trash2, 
-  Plus, 
-  ArrowLeft, 
-  Building2, 
-  Calendar as CalendarIcon, 
-  ChevronDown,
+import {
+  Save,
+  Send,
+  Trash2,
+  Plus,
+  ArrowLeft,
+  Building2,
+  Calendar as CalendarIcon,
   Info,
   Package,
   Calculator,
-  Type,
-  FileText,
   DollarSign
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -30,7 +27,6 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
-import { cn } from "@/lib/utils";
 import { 
   calculateLineTotal, 
   calculateProcurementTotals, 
@@ -149,7 +145,7 @@ export default function PurchaseOrderCreatePage() {
         discountAmount: item.discountAmount || 0,
         totalAmount: item.totalAmount || 0
       })) : []);
-    } catch (error) {
+    } catch {
       toast.error("Failed to load Purchase Order");
       navigate("/purchase/orders");
     } finally {
@@ -158,16 +154,6 @@ export default function PurchaseOrderCreatePage() {
   };
 
   const calculateTotals = () => {
-    const updatedItems = items.map(item => {
-      const result = calculateLineTotal(item);
-      return {
-        ...item,
-        discountAmount: result.discountAmount,
-        taxAmount: result.taxAmount,
-        totalAmount: result.lineTotal
-      };
-    });
-
     const summary = calculateProcurementTotals(
       items,
       formData.discountType,

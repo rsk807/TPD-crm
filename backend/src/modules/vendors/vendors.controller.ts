@@ -36,7 +36,7 @@ export class VendorsController extends BaseController {
   });
 
   get = this.handleRequest(async (req: Request) => {
-    const { id } = req.params;
+    const id = this.getParam(req, 'id');
     const vendor = await prisma.vendor.findUnique({
       where: { id },
       include: {
@@ -95,7 +95,7 @@ export class VendorsController extends BaseController {
   });
 
   update = this.handleRequest(async (req: Request) => {
-    const { id } = req.params;
+    const id = this.getParam(req, 'id');
     const {
       name, contactPerson, email, phone, website, taxNumber, currency,
       paymentTerms, billingAddressLine1, billingAddressLine2, city, state, country, postcode, status
@@ -134,14 +134,14 @@ export class VendorsController extends BaseController {
   });
 
   delete = this.handleRequest(async (req: Request) => {
-    const { id } = req.params;
+    const id = this.getParam(req, 'id');
     return await prisma.vendor.delete({
       where: { id }
     });
   });
 
   archive = this.handleRequest(async (req: Request) => {
-    const { id } = req.params;
+    const id = this.getParam(req, 'id');
     const vendor = await prisma.vendor.update({
       where: { id },
       data: { status: 'Inactive' }

@@ -1,7 +1,9 @@
-import { Request, Response } from 'express';
+import { Request } from 'express';
+import { Prisma } from '@prisma/client';
 import bcrypt from 'bcrypt';
 import prisma from '../../prisma/index.js';
 import { BaseController } from '../../controllers/base.controller.js';
+import { AuthRequest } from '../../middleware/auth.middleware.js';
 import { auditLog } from '../../utils/audit.js';
 import { emailService } from '../../services/email.service.js';
 import { isSuperRole, isAdminRole, SUPER_ROLES } from '../../permissions/index.js';
@@ -11,8 +13,10 @@ import { NotificationService } from '../../services/notification.service.js';
 export class PasswordResetController extends BaseController {
   // Step 1: User Requests Password Reset
   requestReset = this.handleRequest(async (req: Request) => {
-    const { email } = req.body;
-    if (!email) throw { status: 400, message: 'Email is required' };
+    const { email } = req.body || {};
+    if (typeof email !== 'string' || !email.trim()) {
+      throw { status: 400, message: 'Email is required' };
+    }
 
     const user = await prisma.user.findUnique({ where: { email: email.toLowerCase().trim() } });
     if (!user || user.isActive === false || user.deletedAt) {
@@ -63,8 +67,9 @@ export class PasswordResetController extends BaseController {
   });
 
   // Step 2: List Reset Requests (Admin/Super Admin only)
-  listRequests = this.handleRequest(async (req: Request) => {
-    const activeUser = (req as any).user;
+  listRequests = this.handleRequest(async (req: AuthRequest) => {
+    const activeUser = req.user;
+    if (!activeUser) throw { status: 401, message: 'Unauthorized' };
     const isSuper = isSuperRole(activeUser.roles || []);
     const isAdmin = isSuper || isAdminRole(activeUser.roles || []);
 
@@ -82,8 +87,9 @@ export class PasswordResetController extends BaseController {
   });
 
   // Step 3: Admin Approval
-  approveReset = this.handleRequest(async (req: Request) => {
-    const activeUser = (req as any).user;
+  approveReset = this.handleRequest(async (req: AuthRequest) => {
+    const activeUser = req.user;
+    if (!activeUser) throw { status: 401, message: 'Unauthorized' };
     const isSuper = isSuperRole(activeUser.roles || []);
     const isAdmin = isSuper || isAdminRole(activeUser.roles || []);
 
@@ -92,7 +98,7 @@ export class PasswordResetController extends BaseController {
     }
 
     const resetReq = await prisma.passwordResetRequest.findUnique({
-      where: { id: req.params.id },
+      where: { id: this.getParam(req, 'id') },
       include: {
         user: { include: { roles: { select: { name: true } } } },
       },
@@ -162,8 +168,9 @@ export class PasswordResetController extends BaseController {
   });
 
   // Step 4: Admin Rejection
-  rejectReset = this.handleRequest(async (req: Request) => {
-    const activeUser = (req as any).user;
+  rejectReset = this.handleRequest(async (req: AuthRequest) => {
+    const activeUser = req.user;
+    if (!activeUser) throw { status: 401, message: 'Unauthorized' };
     const isSuper = isSuperRole(activeUser.roles || []);
     const isAdmin = isSuper || isAdminRole(activeUser.roles || []);
 
@@ -172,7 +179,7 @@ export class PasswordResetController extends BaseController {
     }
 
     const resetReq = await prisma.passwordResetRequest.findUnique({
-      where: { id: req.params.id },
+      where: { id: this.getParam(req, 'id') },
       include: {
         user: { include: { roles: { select: { name: true } } } },
       },
@@ -230,29 +237,25 @@ export class PasswordResetController extends BaseController {
   });
 
   // Step 5: Get Notifications for user/admin (read-only query; scheduled alerts run in background worker)
-  getNotifications = this.handleRequest(async (req: Request) => {
-    const activeUser = (req as any).user;
+  getNotifications = this.handleRequest(async (req: AuthRequest) => {
+    const activeUser = req.user;
     if (!activeUser) throw { status: 401, message: 'Unauthorized' };
 
     const isSuper = isSuperRole(activeUser.roles || []);
     const isAdmin = isSuper || isAdminRole(activeUser.roles || []);
 
-    const where: any = {
+    const orClauses: Prisma.NotificationWhereInput[] = [{ userId: activeUser.id }];
+    if (isAdmin) {
+      orClauses.push({ targetRole: 'admin', userId: null });
+      orClauses.push({ targetRole: 'super admin', userId: null });
+    }
+
+    const where: Prisma.NotificationWhereInput = {
       deletedAt: null,
       archivedAt: req.query.archived === 'true' ? { not: null } : null,
-      OR: [
-        { userId: activeUser.id }
-      ]
+      ...(req.query.unreadOnly === 'true' ? { isRead: false } : {}),
+      OR: orClauses,
     };
-
-    if (req.query.unreadOnly === 'true') {
-      where.isRead = false;
-    }
-
-    if (isAdmin) {
-      where.OR.push({ targetRole: 'admin', userId: null });
-      where.OR.push({ targetRole: 'super admin', userId: null });
-    }
 
     const limit = Math.min(Number(req.query.limit) || 50, 100);
     const rawNotifs = await prisma.notification.findMany({
@@ -277,20 +280,24 @@ export class PasswordResetController extends BaseController {
     return enriched;
   });
 
-  getUnreadCount = this.handleRequest(async (req: Request) => {
-    const activeUser = (req as any).user;
+  getUnreadCount = this.handleRequest(async (req: AuthRequest) => {
+    const activeUser = req.user;
     if (!activeUser) throw { status: 401, message: 'Unauthorized' };
 
     const isSuper = isSuperRole(activeUser.roles || []);
     const isAdmin = isSuper || isAdminRole(activeUser.roles || []);
 
-    const where: any = {
+    const orClauses: Prisma.NotificationWhereInput[] = [{ userId: activeUser.id }];
+    if (isAdmin) {
+      orClauses.push({ targetRole: 'admin', userId: null });
+      orClauses.push({ targetRole: 'super admin', userId: null });
+    }
+
+    const where: Prisma.NotificationWhereInput = {
       isRead: false,
       archivedAt: null,
       deletedAt: null,
-      OR: [
-        { userId: activeUser.id }
-      ]
+      OR: orClauses,
     };
 
     if (isAdmin) {
@@ -308,8 +315,8 @@ export class PasswordResetController extends BaseController {
     return { count: notifCount + pendingResets, notifications: notifCount, passwordResets: pendingResets };
   });
 
-  updateNotification = this.handleRequest(async (req: Request) => {
-    const activeUser = (req as any).user;
+  updateNotification = this.handleRequest(async (req: AuthRequest) => {
+    const activeUser = req.user;
     if (!activeUser?.id) throw { status: 401, message: 'Unauthorized' };
 
     const isSuper = isSuperRole(activeUser.roles || []);
@@ -323,7 +330,7 @@ export class PasswordResetController extends BaseController {
       : null;
     if (!data) throw { status: 400, message: 'Action must be read, archive, resolve, or delete' };
 
-    const whereOr: any[] = [{ userId: activeUser.id }];
+    const whereOr: Prisma.NotificationWhereInput[] = [{ userId: activeUser.id }];
     if (isAdmin) {
       whereOr.push({ targetRole: 'admin', userId: null });
       whereOr.push({ targetRole: 'super admin', userId: null });
@@ -331,7 +338,7 @@ export class PasswordResetController extends BaseController {
 
     const result = await prisma.notification.updateMany({
       where: {
-        id: req.params.id,
+        id: this.getParam(req, 'id'),
         deletedAt: null,
         OR: whereOr
       },
@@ -343,20 +350,24 @@ export class PasswordResetController extends BaseController {
   });
 
   // Step 6: Mark Notifications as Read
-  markAllRead = this.handleRequest(async (req: Request) => {
-    const activeUser = (req as any).user;
+  markAllRead = this.handleRequest(async (req: AuthRequest) => {
+    const activeUser = req.user;
     if (!activeUser) throw { status: 401, message: 'Unauthorized' };
 
     const isSuper = isSuperRole(activeUser.roles || []);
     const isAdmin = isSuper || isAdminRole(activeUser.roles || []);
 
-    const where: any = {
+    const orClauses: Prisma.NotificationWhereInput[] = [{ userId: activeUser.id }];
+    if (isAdmin) {
+      orClauses.push({ targetRole: 'admin', userId: null });
+      orClauses.push({ targetRole: 'super admin', userId: null });
+    }
+
+    const where: Prisma.NotificationWhereInput = {
       isRead: false,
       archivedAt: null,
       deletedAt: null,
-      OR: [
-        { userId: activeUser.id }
-      ]
+      OR: orClauses,
     };
 
     if (isAdmin) {

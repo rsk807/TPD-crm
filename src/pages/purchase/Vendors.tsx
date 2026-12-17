@@ -1,11 +1,11 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
-import { 
-  Plus, 
-  Search as SearchIcon, 
-  Download, 
+import {
+  Plus,
+  Search as SearchIcon,
+  Download,
   Upload,
-  UserCheck, 
+  UserCheck,
   MoreHorizontal,
   Eye,
   Edit2,
@@ -13,29 +13,21 @@ import {
   Mail,
   Phone,
   Building2,
-  Columns,
-  ChevronRight,
   FileText,
-  Filter,
-  CheckCircle2,
-  XCircle,
-  Clock,
   ArrowUp,
   ArrowDown,
-  RefreshCw,
-  X
+  RefreshCw
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card } from "@/components/ui/card";
 import { DataPagination } from "@/components/common/DataPagination";
 import { Badge } from "@/components/ui/badge";
-import { 
-  DropdownMenu, 
-  DropdownMenuContent, 
-  DropdownMenuItem, 
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
   DropdownMenuTrigger,
-  DropdownMenuCheckboxItem,
   DropdownMenuSeparator
 } from "@/components/ui/dropdown-menu";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -167,7 +159,7 @@ export default function VendorsPage() {
       toast.success("Vendor archived successfully");
       setVendorToArchive(null);
       fetchData();
-    } catch (error) {
+    } catch {
       toast.error("Failed to archive vendor");
     } finally {
       setArchiveLoading(false);
@@ -204,42 +196,58 @@ export default function VendorsPage() {
     const input = document.createElement("input");
     input.type = "file";
     input.accept = ".csv";
-    input.onchange = async (e: any) => {
-      const file = e.target.files[0];
-      if (file) {
-        const reader = new FileReader();
-        reader.onload = async (event) => {
-          const text = event.target?.result as string;
-          const rows = text.split("\n");
-          const headers = rows[0].split(",").map(h => h.trim());
-          
-          const importedVendors = rows.slice(1).map(row => {
-            const values = row.split(",").map(v => v.trim());
-            const vendor: any = {};
-            headers.forEach((header, index) => {
-              if (values[index]) {
-                const key = header.charAt(0).toLowerCase() + header.slice(1).replace(/\s+/g, '');
-                vendor[key] = values[index];
-              }
-            });
-            return vendor;
-          }).filter(v => v.name);
+    input.onchange = async (e: Event) => {
+      const target = e.target as HTMLInputElement | null;
+      const file = target?.files?.[0];
+      if (!file) return;
+      if (file.size > 10 * 1024 * 1024) {
+        toast.error("CSV file exceeds the maximum allowed size of 10 MB.");
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = async (event) => {
+        const text = (event.target?.result as string) || "";
+        const rows = text.split(/\r?\n/).filter(r => r.trim().length > 0);
+        if (rows.length < 2) {
+          toast.error("CSV file contains no vendor rows to import.");
+          return;
+        }
+        if (rows.length - 1 > 10_000) {
+          toast.error("CSV file exceeds the maximum limit of 10,000 rows.");
+          return;
+        }
+        const headers = rows[0].split(",").map(h => h.trim());
 
-          if (importedVendors.length > 0) {
-            try {
-              toast.loading(`Importing ${importedVendors.length} vendors...`);
-              await api.post("/vendors/import", { vendors: importedVendors });
-              toast.dismiss();
+        const importedVendors = rows.slice(1).map(row => {
+          const values = row.split(",").map(v => v.trim());
+          const vendor: Record<string, string> = {};
+          headers.forEach((header, index) => {
+            if (values[index]) {
+              const key = header.charAt(0).toLowerCase() + header.slice(1).replace(/\s+/g, '');
+              vendor[key] = values[index];
+            }
+          });
+          return vendor;
+        }).filter(v => v.name);
+
+        if (importedVendors.length > 0) {
+          try {
+            toast.loading(`Importing ${importedVendors.length} vendors...`);
+            const res = await api.post("/vendors/import", { vendors: importedVendors });
+            toast.dismiss();
+            if (res.success) {
               toast.success(`Successfully imported ${importedVendors.length} vendors`);
               fetchData();
-            } catch (error) {
-              toast.dismiss();
-              toast.error("Failed to import vendors");
+            } else {
+              toast.error(res.message || res.error || "Failed to import vendors");
             }
+          } catch {
+            toast.dismiss();
+            toast.error("Failed to import vendors");
           }
-        };
-        reader.readAsText(file);
-      }
+        }
+      };
+      reader.readAsText(file);
     };
     input.click();
   };

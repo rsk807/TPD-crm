@@ -1,11 +1,10 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { 
-  ArrowLeft, 
-  Save, 
-  Plus, 
-  Trash2, 
-  Calculator, 
+import {
+  ArrowLeft,
+  Plus,
+  Trash2,
+  Calculator,
   Calendar as CalendarIcon,
   User,
   FileText,
@@ -13,13 +12,12 @@ import {
   Loader2,
   DollarSign,
   Percent,
-  ChevronDown,
   Info,
   Send
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { 
   Select, 
   SelectContent, 
@@ -148,7 +146,7 @@ export function InvoiceCreatePage() {
           }
         }
         }
-      } catch (error) {
+      } catch {
         console.error("Failed to load required data");
       } finally {
         setFetching(false);
@@ -222,7 +220,7 @@ export function InvoiceCreatePage() {
         toast.success(isEdit ? "Invoice updated" : "Invoice created");
         navigate('/sales/invoices');
       }
-    } catch (error) {
+    } catch {
       toast.error("Failed to save invoice");
     } finally {
       setLoading(false);

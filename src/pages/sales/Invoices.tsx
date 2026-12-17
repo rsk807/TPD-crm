@@ -1,29 +1,20 @@
-import React, { useState, useEffect, useMemo } from "react";
-import { 
-  Plus, 
-  Search, 
-  Filter, 
-  Download, 
-  Receipt, 
-  MoreVertical,
+import React, { useState, useEffect } from "react";
+import {
+  Plus,
+  Search,
+  Filter,
+  Download,
+  Receipt,
   Eye,
-  FileText,
   Trash2,
   Calendar,
   MoreHorizontal,
   Clock,
-  CheckCircle2,
   AlertCircle,
-  ChevronRight,
-  TrendingUp,
   DollarSign,
-  ArrowUpRight,
   Printer,
-  Loader2,
-  Columns as ColumnsIcon,
   Copy,
   Ban,
-  CreditCard,
   Mail
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -33,14 +24,13 @@ import { Card } from "@/components/ui/card";
 import { DataPagination } from "@/components/common/DataPagination";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { Badge } from "@/components/ui/badge";
-import { 
-  DropdownMenu, 
-  DropdownMenuContent, 
-  DropdownMenuItem, 
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
   DropdownMenuTrigger,
   DropdownMenuLabel,
   DropdownMenuSeparator,
-  DropdownMenuCheckboxItem,
   DropdownMenuGroup
 } from "@/components/ui/dropdown-menu";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -116,7 +106,7 @@ export default function InvoicesPage() {
         if (response.data.summary) setSummary(response.data.summary);
         if (response.data.pagination) setPagination(response.data.pagination);
       }
-    } catch (error) {
+    } catch {
       toast.error("Failed to fetch invoices");
     } finally {
       setLoading(false);
@@ -130,7 +120,7 @@ export default function InvoicesPage() {
         toast.success(`Status updated to ${status}`);
         fetchInvoices();
       }
-    } catch (e) {
+    } catch {
       toast.error("Failed to update status");
     }
   };
@@ -155,7 +145,7 @@ export default function InvoicesPage() {
       } else {
         toast.error(res.message || "Failed to delete invoice");
       }
-    } catch (e) {
+    } catch {
       toast.error("Failed to delete invoice");
     } finally {
       setDeleteLoading(false);
@@ -169,7 +159,7 @@ export default function InvoicesPage() {
         toast.success("Invoice voided");
         fetchInvoices();
       }
-    } catch (e) {
+    } catch {
       toast.error("Failed to void invoice");
     }
   };
@@ -181,7 +171,7 @@ export default function InvoicesPage() {
         toast.success("Invoice duplicated");
         navigate(`/sales/invoices/${res.data.id}/edit`);
       }
-    } catch (e) {
+    } catch {
       toast.error("Failed to duplicate invoice");
     }
   };

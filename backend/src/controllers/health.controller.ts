@@ -9,7 +9,7 @@ export interface DependencyStatus {
   classification: DependencyClassification;
   latencyMs?: number;
   error?: string;
-  details?: Record<string, any>;
+  details?: Record<string, unknown>;
 }
 
 export class HealthController {
@@ -48,14 +48,14 @@ export class HealthController {
         classification: 'required',
         latencyMs,
       };
-    } catch (err: any) {
+    } catch (err: unknown) {
       const latencyMs = Date.now() - startTime;
       const isProd = process.env.NODE_ENV === 'production';
       return {
         status: 'unreachable',
         classification: 'required',
         latencyMs,
-        error: isProd ? 'Database connection check failed' : (err?.message || String(err)),
+        error: isProd ? 'Database connection check failed' : (err instanceof Error ? err.message : String(err)),
       };
     }
   }

@@ -1,13 +1,12 @@
 import React, { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
-import { 
-  ArrowLeft, 
-  Truck, 
-  Save, 
-  CheckCircle2, 
-  Package, 
-  User, 
-  Calendar, 
+import {
+  ArrowLeft,
+  Truck,
+  Save,
+  Package,
+  User,
+  Calendar,
   FileText,
   AlertCircle
 } from "lucide-react";
@@ -19,7 +18,6 @@ import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
-import { format } from "date-fns";
 
 export default function GoodsReceiptPage() {
   const { id } = useParams();
@@ -57,7 +55,7 @@ export default function GoodsReceiptPage() {
         quantity: Math.max(0, item.quantity - item.receivedQuantity)
       })) : [];
       setItems(initialItems);
-    } catch (error) {
+    } catch {
       toast.error("Failed to load Purchase Order");
       navigate("/purchase/orders");
     } finally {
@@ -94,17 +92,20 @@ export default function GoodsReceiptPage() {
         }))
       };
 
-      await api.post(`/purchase/orders/${id}/receive`, payload);
-      toast.success("Goods Receipt posted successfully");
-      
-      // Dispatch events
-      window.dispatchEvent(new Event("purchase-data-updated"));
-      window.dispatchEvent(new Event("purchase-reports-updated"));
-      window.dispatchEvent(new Event("inventory-updated"));
-      
-      navigate(`/purchase/orders/${id}`);
-    } catch (error) {
-      console.error("Post receipt error:", error);
+      const res = await api.post(`/purchase/orders/${id}/receive`, payload);
+      if (res.success) {
+        toast.success("Goods Receipt posted successfully");
+
+        // Dispatch events
+        window.dispatchEvent(new Event("purchase-data-updated"));
+        window.dispatchEvent(new Event("purchase-reports-updated"));
+        window.dispatchEvent(new Event("inventory-updated"));
+
+        navigate(`/purchase/orders/${id}`);
+      } else {
+        toast.error(res.message || res.error || "Failed to post Goods Receipt");
+      }
+    } catch {
       toast.error("Failed to post Goods Receipt");
     } finally {
       setSaving(false);

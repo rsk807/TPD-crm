@@ -158,10 +158,11 @@ export class PaymentsController extends BaseController {
   });
 
   getById = this.handleRequest(async (req: Request) => {
+    const id = this.getParam(req, 'id');
     const ownershipFilter = await getOwnershipFilter(req, 'sales_data');
     return await findScopedOrThrow(
       prisma.payment,
-      req.params.id,
+      id,
       ownershipFilter,
       'Payment',
       { include: { invoice: true } }
@@ -234,7 +235,7 @@ export class PaymentsController extends BaseController {
 
   refund = this.handleRequest(async (req: Request) => {
     const { amount, reason, date } = req.body || {};
-    const paymentId = req.params.id;
+    const paymentId = this.getParam(req, 'id');
     const ownershipFilter = await getOwnershipFilter(req, 'sales_data');
     await findScopedOrThrow(prisma.payment, paymentId, ownershipFilter, 'Payment');
 
@@ -291,12 +292,13 @@ export class PaymentsController extends BaseController {
   });
 
   delete = this.handleRequest(async (req: Request) => {
+    const id = this.getParam(req, 'id');
     const ownershipFilter = await getOwnershipFilter(req, 'sales_data');
-    await findScopedOrThrow(prisma.payment, req.params.id, ownershipFilter, 'Payment');
+    await findScopedOrThrow(prisma.payment, id, ownershipFilter, 'Payment');
 
     return await prisma.$transaction(async (tx) => {
       const payment = await tx.payment.findUnique({
-        where: { id: req.params.id },
+        where: { id },
         include: { invoice: true }
       });
 
@@ -319,7 +321,7 @@ export class PaymentsController extends BaseController {
       }
 
       return await tx.payment.delete({
-        where: { id: req.params.id }
+        where: { id }
       });
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
   });

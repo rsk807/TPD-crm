@@ -1,6 +1,18 @@
 import { Request } from 'express';
 import prisma from '../prisma/index.js';
 import { isSuperRole, isAdminRole } from '../permissions/index.js';
+import type { AuthRequest } from '../middleware/auth.middleware.js';
+
+type RoleLike = string | { name: string };
+type UserLike = { id: string; roles?: RoleLike[] };
+export type ScopedWhere = {
+  customerId?: { in: string[] };
+  id?: unknown;
+  assignedUserId?: string;
+  OR?: Array<Record<string, unknown>>;
+  AND?: Array<Record<string, unknown>>;
+  [key: string]: unknown;
+};
 
 export const SAFE_USER_SELECT = {
   id: true,
@@ -12,13 +24,18 @@ export const SAFE_USER_SELECT = {
   avatar: true,
 } as const;
 
-export function isAdmin(req: Request): boolean {
-  const user = (req as any).user;
+export function getParam(req: Request, key = 'id'): string {
+  const raw = req.params?.[key];
+  return Array.isArray(raw) ? raw[0] || '' : raw || '';
+}
+
+export function isAdmin(req: AuthRequest): boolean {
+  const user = req.user;
   if (!user) return false;
   return isSuperRole(user.roles || []);
 }
 
-export function hasExactAdminRole(userOrRoles: any): boolean {
+export function hasExactAdminRole(userOrRoles: RoleLike[] | { roles?: RoleLike[] } | null | undefined): boolean {
   const roles = Array.isArray(userOrRoles) ? userOrRoles : (userOrRoles?.roles || []);
   return isAdminRole(roles);
 }
@@ -90,7 +107,7 @@ export async function canDelete(userId: string, moduleName: string): Promise<boo
   return await hasPermission(userId, `${moduleName}.delete`);
 }
 
-export async function canAssignLead(user: any): Promise<boolean> {
+export async function canAssignLead(user: UserLike | null | undefined): Promise<boolean> {
   if (!user) return false;
   if (isSuperRole(user.roles || [])) return true;
   const permissions = await getUserPermissions(user.id);
@@ -98,7 +115,7 @@ export async function canAssignLead(user: any): Promise<boolean> {
 }
 
 // Global scope/ownership builder helper
-export async function getScopedRecords(user: any, type: string): Promise<any> {
+export async function getScopedRecords(user: UserLike | null | undefined, type: string): Promise<ScopedWhere> {
   if (!user) return { id: 'none' };
 
   if (isSuperRole(user.roles || [])) {
@@ -195,10 +212,10 @@ export async function getScopedRecords(user: any, type: string): Promise<any> {
 }
 
 export async function getOwnershipFilter(
-  req: Request,
+  req: AuthRequest,
   type: 'leads' | 'customers' | 'contacts' | 'tickets' | 'sales_data' | 'todos'
-): Promise<any> {
-  const user = (req as any).user;
+): Promise<ScopedWhere> {
+  const user = req.user;
   if (!user) return { id: 'none' };
   return await getScopedRecords(user, type);
 }
@@ -206,15 +223,15 @@ export async function getOwnershipFilter(
 /**
  * Checks whether a given ownershipFilter allows global (unrestricted) access.
  */
-export function isUnrestrictedScope(ownershipFilter: Record<string, any> | null | undefined): boolean {
+export function isUnrestrictedScope(ownershipFilter: ScopedWhere | null | undefined): boolean {
   return Boolean(ownershipFilter && Object.keys(ownershipFilter).length === 0);
 }
 
 /**
  * Composes an ownership scope safely with additional Prisma filters using AND.
  */
-export function composeScopedWhere(ownershipFilter: Record<string, any>, extra: Record<string, any> = {}): Record<string, any> {
-  const clauses: Record<string, any>[] = [];
+export function composeScopedWhere(ownershipFilter: ScopedWhere, extra: ScopedWhere = {}): ScopedWhere {
+  const clauses: ScopedWhere[] = [];
   if (ownershipFilter && Object.keys(ownershipFilter).length > 0) {
     clauses.push(ownershipFilter);
   }
@@ -231,11 +248,14 @@ export function composeScopedWhere(ownershipFilter: Record<string, any>, extra: 
  * Distinguishes between 404 (not found) and 403 (forbidden due to ownership scope).
  */
 export async function findScopedOrThrow<T>(
-  model: { findUnique: (args: any) => Promise<{ id: string } | null>; findFirst: (args: any) => Promise<T | null> },
+  model: {
+    findUnique: (args: { where: { id: string }; select: { id: true } }) => Promise<{ id: string } | null>;
+    findFirst: (args: ScopedWhere) => Promise<T | null>;
+  },
   id: string,
-  ownershipFilter: Record<string, any>,
+  ownershipFilter: ScopedWhere,
   label = 'Record',
-  includeOrSelect?: Record<string, any>
+  includeOrSelect?: ScopedWhere
 ): Promise<T> {
   const exists = await model.findUnique({ where: { id }, select: { id: true } });
   if (!exists) {

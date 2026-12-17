@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { checkAnyPermission, checkPermissions } from '../../middleware/auth.middleware.js';
+import { checkAnyPermission } from '../../middleware/auth.middleware.js';
 import { MeetingsController } from './meetings.controller.js';
 
 const router = Router();

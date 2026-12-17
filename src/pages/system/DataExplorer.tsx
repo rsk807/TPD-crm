@@ -1,30 +1,23 @@
 import React, { useState, useEffect, useCallback } from "react";
-import { 
-   Database, 
-   RefreshCw, 
-   Users, 
-   Building2, 
-   Contact, 
-   Target, 
-   CheckSquare, 
-   Receipt, 
-   Headphones, 
-   ShieldCheck, 
-   AlertTriangle, 
-   CheckCircle2, 
-   Clock, 
-   Activity, 
-   Search, 
-   Layers,
-   ArrowUpDown,
-   Calendar,
-   UserCheck
- } from "lucide-react";
+import {
+  Database,
+  RefreshCw,
+  Users,
+  Building2,
+  Contact,
+  Target,
+  CheckSquare,
+  ShieldCheck,
+  CheckCircle2,
+  Clock,
+  Activity,
+  Search
+} from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { api } from "@/lib/api";
 import { toast } from "sonner";
@@ -48,7 +41,7 @@ export default function DataExplorer() {
       ]);
       if (ovRes.success) setOverview(ovRes.data);
       if (intRes.success) setIntegrity(intRes.data);
-    } catch (err: any) {
+    } catch {
       toast.error("Failed to load Data Explorer metrics");
     } finally {
       setLoading(false);
@@ -62,7 +55,7 @@ export default function DataExplorer() {
       if (res.success) {
         setTableData(res.data || []);
       }
-    } catch (err: any) {
+    } catch {
       toast.error(`Failed to load ${table} table data`);
     } finally {
       setTableLoading(false);

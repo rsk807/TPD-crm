@@ -1,21 +1,15 @@
 import React, { useState, useEffect } from "react";
 import { useNavigate, useParams, Link } from "react-router-dom";
-import { 
-  ArrowLeft, 
-  Download, 
-  Edit, 
-  Printer, 
-  Trash2, 
-  Calendar,
-  User,
-  CreditCard,
+import {
+  ArrowLeft,
+  Download,
+  Edit,
+  Printer,
+  Trash2,
   FileText,
   Truck,
   CheckCircle,
-  XCircle,
   MoreVertical,
-  Plus,
-  ArrowRight,
   Package,
   FileCheck,
   Ban,
@@ -63,7 +57,7 @@ export default function OrderViewPage() {
       const res = await api.get(`/orders/${id}`);
       if (res.success) setOrder(res.data);
       else toast.error("Failed to fetch order details.");
-    } catch (err) {
+    } catch {
       toast.error("An error occurred while fetching order.");
     } finally {
       setLoading(false);
@@ -80,7 +74,7 @@ export default function OrderViewPage() {
         window.dispatchEvent(new Event("inventory-updated"));
         window.dispatchEvent(new Event("sales-data-updated"));
       }
-    } catch (err) {
+    } catch {
       toast.error("Failed to update status.");
     }
   };
@@ -104,7 +98,7 @@ export default function OrderViewPage() {
       } else {
         toast.error(res.message || "Failed to delete order.");
       }
-    } catch (err) {
+    } catch {
       toast.error("Failed to delete order.");
     } finally {
       setActionLoading(false);
@@ -118,7 +112,7 @@ export default function OrderViewPage() {
         toast.success("Invoice created successfully.");
         navigate(`/sales/invoices/${res.data.id}`);
       }
-    } catch (err) {
+    } catch {
       toast.error("Failed to create invoice.");
     }
   };
@@ -128,17 +122,22 @@ export default function OrderViewPage() {
   };
 
   const executeFulfillOrder = async () => {
+    if (actionLoading) return;
     setActionLoading(true);
     try {
       const res = await api.post(`/orders/${id}/fulfill`, {});
-      toast.success("Order fulfilled and stock updated successfully.");
-      // Notify inventory reports
-      window.dispatchEvent(new Event("inventory-updated"));
-      window.dispatchEvent(new Event("sales-data-updated"));
-      setIsFulfillOpen(false);
-      fetchOrder();
-    } catch (err: any) {
-      toast.error(err.message || "Failed to fulfill order.");
+      if (res.success) {
+        toast.success("Order fulfilled and stock updated successfully.");
+        // Notify inventory reports
+        window.dispatchEvent(new Event("inventory-updated"));
+        window.dispatchEvent(new Event("sales-data-updated"));
+        setIsFulfillOpen(false);
+        fetchOrder();
+      } else {
+        toast.error(res.message || res.error || "Failed to fulfill order.");
+      }
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Failed to fulfill order.");
     } finally {
       setActionLoading(false);
     }

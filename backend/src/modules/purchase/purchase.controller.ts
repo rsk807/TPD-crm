@@ -16,7 +16,7 @@ export class PurchaseController extends BaseController {
     const { vendorId, fromDate, toDate } = req.query;
     const vId = vendorId && vendorId !== 'all' ? String(vendorId) : undefined;
     
-    let dateRangeCondition = {};
+    let dateRangeCondition: { issueDate?: { gte: Date; lte: Date } } = {};
     if (fromDate && toDate) {
       const start = new Date(fromDate as string);
       const end = new Date(toDate as string);
@@ -65,7 +65,7 @@ export class PurchaseController extends BaseController {
           status: { in: ['unpaid', 'partial', 'overdue'] },
           ...(vId ? { vendorId: vId } : {}),
           ...(Object.keys(dateRangeCondition).length > 0 ? {
-            dueDate: (dateRangeCondition as any).issueDate
+            dueDate: dateRangeCondition.issueDate
           } : {})
         },
         _sum: { balance: true }
@@ -110,7 +110,7 @@ export class PurchaseController extends BaseController {
     return results;
   });
 
-  getTopVendors = this.handleRequest(async (req: Request) => {
+  getTopVendors = this.handleRequest(async () => {
     const topVendors = await prisma.purchaseOrder.groupBy({
       by: ['vendorId', 'vendorName'],
       where: {
@@ -142,7 +142,7 @@ export class PurchaseController extends BaseController {
     });
   });
 
-  getOverdueBills = this.handleRequest(async (req: Request) => {
+  getOverdueBills = this.handleRequest(async () => {
     const now = new Date();
     const overdueBills = await prisma.vendorBill.findMany({
       where: {
@@ -171,7 +171,7 @@ export class PurchaseController extends BaseController {
     });
   });
 
-  getPendingPOs = this.handleRequest(async (req: Request) => {
+  getPendingPOs = this.handleRequest(async () => {
     const pendingPOs = await prisma.purchaseOrder.findMany({
       where: {
         status: { in: ['Draft', 'Sent', 'Confirmed', 'Pending Approval'] }

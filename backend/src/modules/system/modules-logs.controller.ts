@@ -1,7 +1,10 @@
 import { Request, Response } from 'express';
+import { Prisma } from '@prisma/client';
+import { AuthRequest } from '../../middleware/auth.middleware.js';
 import prisma from '../../prisma/index.js';
-import { sendResponse, HttpStatus } from '../../utils/response.js';
+import { sendResponse, HttpStatus, getErrorMessage } from '../../utils/response.js';
 import { auditLog } from '../../utils/audit.js';
+import { getParam } from '../../utils/auth-helper.js';
 
 export interface AppModuleConfig {
   id: string;
@@ -32,7 +35,7 @@ export const SYSTEM_MODULES_CATALOG: AppModuleConfig[] = [
   { id: 'settings', code: 'settings', name: 'Settings', description: 'System administration, RBAC role presets, and audit logs.', isEnabled: true, isNavVisible: true, roleRestricted: true, category: 'System' },
 ];
 
-export const getModules = async (req: Request, res: Response) => {
+export const getModules = async (_req: Request, res: Response) => {
   try {
     const setting = await prisma.setting.findUnique({ where: { key: 'system_modules' } });
     let modules = SYSTEM_MODULES_CATALOG;
@@ -45,22 +48,26 @@ export const getModules = async (req: Request, res: Response) => {
             return match ? { ...def, ...match } : def;
           });
         }
-      } catch (e) {
+      } catch {
         // use default
       }
     }
     return sendResponse(res, HttpStatus.OK, 'Modules fetched successfully', modules);
-  } catch (error: any) {
-    return sendResponse(res, HttpStatus.INTERNAL_SERVER_ERROR, error.message);
+  } catch (error: unknown) {
+    return sendResponse(res, HttpStatus.INTERNAL_SERVER_ERROR, getErrorMessage(error));
   }
 };
 
-export const toggleModule = async (req: Request, res: Response) => {
+export const toggleModule = async (req: AuthRequest, res: Response) => {
   try {
-    const code = req.params.id || req.params.code;
-    const { isEnabled, enabled } = req.body;
-    const newStatus = isEnabled !== undefined ? isEnabled : enabled;
-    const userId = (req as any).user?.id || null;
+    const code = getParam(req, 'id') || getParam(req, 'code');
+    const { isEnabled, enabled } = req.body || {};
+    const rawStatus = isEnabled !== undefined ? isEnabled : enabled;
+    if (typeof rawStatus !== 'boolean') {
+      return sendResponse(res, HttpStatus.BAD_REQUEST, 'Boolean isEnabled flag is required');
+    }
+    const newStatus = rawStatus;
+    const userId = req.user?.id || null;
 
     const setting = await prisma.setting.findUnique({ where: { key: 'system_modules' } });
     let currentList: AppModuleConfig[] = SYSTEM_MODULES_CATALOG;
@@ -68,7 +75,9 @@ export const toggleModule = async (req: Request, res: Response) => {
       try {
         const parsed = JSON.parse(setting.value);
         if (Array.isArray(parsed)) currentList = parsed;
-      } catch (e) {}
+      } catch {
+        // ignore invalid stored JSON
+      }
     }
 
     let target = currentList.find(m => m.code === code || m.id === code);
@@ -91,19 +100,25 @@ export const toggleModule = async (req: Request, res: Response) => {
     await auditLog(userId, newStatus ? 'ENABLE_MODULE' : 'DISABLE_MODULE', 'SYSTEM', `Module ${target?.name || code} ${newStatus ? 'enabled' : 'disabled'}`);
 
     return sendResponse(res, HttpStatus.OK, `Module ${target?.name || code} ${newStatus ? 'enabled' : 'disabled'}`, target);
-  } catch (error: any) {
-    return sendResponse(res, HttpStatus.INTERNAL_SERVER_ERROR, error.message);
+  } catch (error: unknown) {
+    return sendResponse(res, HttpStatus.INTERNAL_SERVER_ERROR, getErrorMessage(error));
   }
 };
 
 export const getAuditLogs = async (req: Request, res: Response) => {
   try {
     const { userId, module, action, search, since, limit } = req.query;
-    const where: any = {};
+    const where: Prisma.AuditLogWhereInput = {};
     if (userId) where.userId = userId as string;
     if (module) where.module = module as string;
     if (action) where.action = action as string;
-    if (since) where.createdAt = { gte: new Date(since as string) };
+    if (since) {
+      const parsedSince = new Date(since as string);
+      if (Number.isNaN(parsedSince.getTime())) {
+        return sendResponse(res, HttpStatus.BAD_REQUEST, 'Invalid since timestamp');
+      }
+      where.createdAt = { gte: parsedSince };
+    }
     if (search) {
       const q = search as string;
       where.OR = [
@@ -114,7 +129,7 @@ export const getAuditLogs = async (req: Request, res: Response) => {
       ];
     }
 
-    const take = Math.min(parseInt(limit as string) || 200, 1000);
+    const take = Math.min(Math.max(1, parseInt(limit as string) || 200), 1000);
 
     const logs = await prisma.auditLog.findMany({
       where,
@@ -124,15 +139,15 @@ export const getAuditLogs = async (req: Request, res: Response) => {
     });
 
     return sendResponse(res, HttpStatus.OK, 'Audit logs fetched', logs);
-  } catch (error: any) {
-    return sendResponse(res, HttpStatus.INTERNAL_SERVER_ERROR, error.message);
+  } catch (error: unknown) {
+    return sendResponse(res, HttpStatus.INTERNAL_SERVER_ERROR, getErrorMessage(error));
   }
 };
 
 /**
  * Super Admin monitoring feed: who is active, what they touched, and any denied attempts.
  */
-export const getActivitySummary = async (req: Request, res: Response) => {
+export const getActivitySummary = async (_req: Request, res: Response) => {
   try {
     const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
 
@@ -175,7 +190,7 @@ export const getActivitySummary = async (req: Request, res: Response) => {
       topUsers: byUser.map(u => ({ user: userById.get(u.userId!) ?? null, actions: u._count._all })),
       topModules: byModule.map(m => ({ module: m.module, actions: m._count._all })),
     });
-  } catch (error: any) {
-    return sendResponse(res, HttpStatus.INTERNAL_SERVER_ERROR, error.message);
+  } catch (error: unknown) {
+    return sendResponse(res, HttpStatus.INTERNAL_SERVER_ERROR, getErrorMessage(error));
   }
 };

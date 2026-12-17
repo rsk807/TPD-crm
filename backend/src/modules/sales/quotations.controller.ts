@@ -53,8 +53,9 @@ export class QuotationsController extends BaseController {
   });
 
   getById = this.handleRequest(async (req: Request) => {
+    const id = this.getParam(req, 'id');
     const ownershipFilter = await getOwnershipFilter(req, 'sales_data');
-    return await findScopedOrThrow(prisma.quotation, req.params.id, ownershipFilter, 'Quotation');
+    return await findScopedOrThrow(prisma.quotation, id, ownershipFilter, 'Quotation');
   });
 
   create = this.handleRequest(async (req: Request) => {
@@ -115,8 +116,9 @@ export class QuotationsController extends BaseController {
   });
 
   update = this.handleRequest(async (req: Request) => {
+    const id = this.getParam(req, 'id');
     const ownershipFilter = await getOwnershipFilter(req, 'sales_data');
-    await findScopedOrThrow(prisma.quotation, req.params.id, ownershipFilter, 'Quotation');
+    await findScopedOrThrow(prisma.quotation, id, ownershipFilter, 'Quotation');
 
     const {
       number, customerId, customerName, title, issueDate, validUntil,
@@ -124,7 +126,7 @@ export class QuotationsController extends BaseController {
     } = req.body || {};
 
     return await prisma.quotation.update({
-      where: { id: req.params.id },
+      where: { id },
       data: {
         number,
         customerId,
@@ -147,16 +149,18 @@ export class QuotationsController extends BaseController {
   });
 
   delete = this.handleRequest(async (req: Request) => {
+    const id = this.getParam(req, 'id');
     const ownershipFilter = await getOwnershipFilter(req, 'sales_data');
-    await findScopedOrThrow(prisma.quotation, req.params.id, ownershipFilter, 'Quotation');
+    await findScopedOrThrow(prisma.quotation, id, ownershipFilter, 'Quotation');
     return await prisma.quotation.delete({
-      where: { id: req.params.id }
+      where: { id }
     });
   });
 
   duplicate = this.handleRequest(async (req: Request) => {
+    const id = this.getParam(req, 'id');
     const ownershipFilter = await getOwnershipFilter(req, 'sales_data');
-    const quotation = await findScopedOrThrow<any>(prisma.quotation, req.params.id, ownershipFilter, 'Quotation');
+    const quotation = await findScopedOrThrow<any>(prisma.quotation, id, ownershipFilter, 'Quotation');
 
     return await prisma.$transaction(async (tx) => {
       const newNumber = await getAndIncrementNextNumber('quotation', tx);
@@ -175,11 +179,12 @@ export class QuotationsController extends BaseController {
   });
 
   convertToOrder = this.handleRequest(async (req: Request) => {
+    const id = this.getParam(req, 'id');
     const ownershipFilter = await getOwnershipFilter(req, 'sales_data');
-    await findScopedOrThrow(prisma.quotation, req.params.id, ownershipFilter, 'Quotation');
+    await findScopedOrThrow(prisma.quotation, id, ownershipFilter, 'Quotation');
 
     return await prisma.$transaction(async (tx) => {
-      const quotation = await tx.quotation.findUnique({ where: { id: req.params.id } });
+      const quotation = await tx.quotation.findUnique({ where: { id } });
       if (!quotation) throw { status: 404, message: 'Quotation not found' };
 
       const existingOrder = await tx.order.findUnique({ where: { quotationId: quotation.id } });

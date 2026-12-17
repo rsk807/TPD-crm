@@ -2,7 +2,7 @@ import dotenv from 'dotenv';
 import { randomBytes } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { validateStartupConfig, assertValidStartupConfig } from '../services/config-validator.service.js';
+import { assertValidStartupConfig } from '../services/config-validator.service.js';
 
 dotenv.config();
 

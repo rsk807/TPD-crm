@@ -116,10 +116,11 @@ export class TicketsController extends BaseController {
   });
 
   getById = this.handleRequest(async (req: Request) => {
+    const id = this.getParam(req, 'id');
     const ownershipFilter = await getOwnershipFilter(req, 'tickets');
     return await findScopedOrThrow(
       prisma.ticket,
-      req.params.id,
+      id,
       ownershipFilter,
       'Ticket',
       {
@@ -224,8 +225,9 @@ export class TicketsController extends BaseController {
       source, slaDueDate
     } = req.body;
 
+    const id = this.getParam(req, 'id');
     const ownershipFilter = await getOwnershipFilter(req, 'tickets');
-    const existingTicket = await findScopedOrThrow<any>(prisma.ticket, req.params.id, ownershipFilter, 'Ticket');
+    const existingTicket = await findScopedOrThrow<any>(prisma.ticket, id, ownershipFilter, 'Ticket');
 
     const activeUser = (req as any).user;
     const hasCustomerKey = 'customerId' in req.body || 'customer_id' in req.body;
@@ -250,7 +252,7 @@ export class TicketsController extends BaseController {
     const finalCategory = category !== undefined ? category : (category_id !== undefined ? category_id : existingTicket.category);
 
     const ticket = await prisma.ticket.update({
-      where: { id: req.params.id },
+      where: { id },
       data: {
         subject: subject !== undefined ? subject : existingTicket.subject,
         customerId: cleanCustomerId,
@@ -318,7 +320,7 @@ export class TicketsController extends BaseController {
 
   updateStatus = this.handleRequest(async (req: Request) => {
     const { status } = req.body;
-    const { id } = req.params;
+    const id = this.getParam(req, 'id');
 
     const ownershipFilter = await getOwnershipFilter(req, 'tickets');
     const existingTicket = await findScopedOrThrow<any>(prisma.ticket, id, ownershipFilter, 'Ticket');
@@ -354,7 +356,7 @@ export class TicketsController extends BaseController {
 
   updatePriority = this.handleRequest(async (req: Request) => {
     const { priority } = req.body;
-    const { id } = req.params;
+    const id = this.getParam(req, 'id');
 
     const ownershipFilter = await getOwnershipFilter(req, 'tickets');
     const existingTicket = await findScopedOrThrow<any>(prisma.ticket, id, ownershipFilter, 'Ticket');
@@ -381,7 +383,7 @@ export class TicketsController extends BaseController {
 
   updateAssignee = this.handleRequest(async (req: Request) => {
     const { assignedUserId } = req.body;
-    const { id } = req.params;
+    const id = this.getParam(req, 'id');
 
     const ownershipFilter = await getOwnershipFilter(req, 'tickets');
     const existingTicket = await findScopedOrThrow<any>(prisma.ticket, id, ownershipFilter, 'Ticket');
@@ -409,7 +411,7 @@ export class TicketsController extends BaseController {
   });
 
   reopen = this.handleRequest(async (req: Request) => {
-    const { id } = req.params;
+    const id = this.getParam(req, 'id');
 
     const ownershipFilter = await getOwnershipFilter(req, 'tickets');
     const existingTicket = await findScopedOrThrow<any>(prisma.ticket, id, ownershipFilter, 'Ticket');
@@ -437,7 +439,7 @@ export class TicketsController extends BaseController {
   });
 
   addNote = this.handleRequest(async (req: Request) => {
-    const { id } = req.params;
+    const id = this.getParam(req, 'id');
     const { content } = req.body;
     if (typeof content !== 'string' || !content.trim()) {
       throw { status: 400, message: 'Note content is required' };
@@ -475,7 +477,7 @@ export class TicketsController extends BaseController {
   });
 
   duplicate = this.handleRequest(async (req: Request) => {
-    const { id } = req.params;
+    const id = this.getParam(req, 'id');
     const ownershipFilter = await getOwnershipFilter(req, 'tickets');
     const existing = await findScopedOrThrow<any>(prisma.ticket, id, ownershipFilter, 'Ticket');
     const nextNumber = await getAndIncrementNextNumber('ticket');
@@ -499,7 +501,7 @@ export class TicketsController extends BaseController {
   });
 
   sendMessage = this.handleRequest(async (req: Request) => {
-    const { id } = req.params;
+    const id = this.getParam(req, 'id');
     const ownershipFilter = await getOwnershipFilter(req, 'tickets');
     await findScopedOrThrow(prisma.ticket, id, ownershipFilter, 'Ticket');
 
@@ -650,10 +652,11 @@ export class TicketsController extends BaseController {
   });
 
   delete = this.handleRequest(async (req: Request) => {
+    const id = this.getParam(req, 'id');
     const ownershipFilter = await getOwnershipFilter(req, 'tickets');
-    await findScopedOrThrow(prisma.ticket, req.params.id, ownershipFilter, 'Ticket');
+    await findScopedOrThrow(prisma.ticket, id, ownershipFilter, 'Ticket');
     return await prisma.ticket.delete({
-      where: { id: req.params.id }
+      where: { id }
     });
   });
 }

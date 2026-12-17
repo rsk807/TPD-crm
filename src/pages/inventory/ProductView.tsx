@@ -1,20 +1,14 @@
 import React, { useState, useEffect } from "react";
-import { 
+import {
   ChevronLeft,
   Edit2,
   Trash2,
   Package,
   History,
-  Box,
   TrendingUp,
-  TrendingDown,
-  Info,
-  DollarSign,
-  Layers,
   Activity,
   User,
   ArrowRight,
-  Plus,
   RefreshCw,
   ClipboardList
 } from "lucide-react";
@@ -22,10 +16,9 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { 
-  useNavigate, 
-  useParams,
-  Link
+import {
+  useNavigate,
+  useParams
 } from "react-router-dom";
 import { api } from "@/lib/api";
 import { toast } from "sonner";
@@ -92,7 +85,7 @@ export default function ProductViewPage() {
         setMovements(res.data.movements || []);
         setMovementForm(f => ({ ...f, warehouseId: res.data.warehouseId || "" }));
       }
-    } catch (err) {
+    } catch {
       toast.error("Failed to load product");
     } finally {
       setLoading(false);
@@ -113,7 +106,7 @@ export default function ProductViewPage() {
       toast.success("Product deleted successfully");
       setIsDeleteOpen(false);
       navigate("/inventory/products");
-    } catch (err) {
+    } catch {
       toast.error("Failed to delete product");
     } finally {
       setDeleteLoading(false);

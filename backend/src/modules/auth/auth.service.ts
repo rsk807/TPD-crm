@@ -161,7 +161,7 @@ export class AuthService {
     const superAdmin = isSuperRole(user.roles);
     const primaryRole = user.roles[0]?.name || 'common_user';
 
-    const { password, ...safeUser } = user;
+    const { password: _password, ...safeUser } = user;
 
     return {
       ...safeUser,
@@ -176,7 +176,7 @@ export class AuthService {
    * Self-service profile update for authenticated users.
    * Modifies only personal attributes and strictly ignores role/permission modifications.
    */
-  async updateProfile(userId: string, body: any, ipAddress?: string) {
+  async updateProfile(userId: string, body: Record<string, unknown>, ipAddress?: string) {
     const user = await prisma.user.findUnique({
       where: { id: userId },
     });
@@ -185,7 +185,7 @@ export class AuthService {
       throw { status: 404, message: 'User not found or account is inactive' };
     }
 
-    const dataToUpdate: any = {};
+    const dataToUpdate: Record<string, string | null> = {};
 
     if (body.firstName !== undefined) {
       dataToUpdate.firstName = typeof body.firstName === 'string' ? body.firstName.trim().slice(0, 50) : null;
@@ -226,7 +226,7 @@ export class AuthService {
   /**
    * Self-service password change with current password verification.
    */
-  async changePassword(userId: string, body: any, ipAddress?: string) {
+  async changePassword(userId: string, body: { currentPassword?: unknown; newPassword?: unknown }, ipAddress?: string) {
     const user = await prisma.user.findUnique({
       where: { id: userId },
       include: { roles: true },
@@ -271,7 +271,7 @@ export class AuthService {
   /**
    * Validates and updates user avatar photo.
    */
-  async uploadAvatar(userId: string, body: any, ipAddress?: string) {
+  async uploadAvatar(userId: string, body: { avatar?: unknown; avatarData?: unknown }, ipAddress?: string) {
     const avatarData = body.avatar || body.avatarData;
     if (!avatarData || typeof avatarData !== 'string') {
       throw { status: 400, message: 'Avatar image data is required.' };
@@ -371,7 +371,7 @@ export class AuthService {
     };
   }
 
-  async acceptInvitation(body: any, ipAddress?: string) {
+  async acceptInvitation(body: { token?: unknown; password?: unknown; firstName?: unknown; lastName?: unknown }, ipAddress?: string) {
     const rawToken = typeof body?.token === 'string' ? body.token.trim() : '';
     const password = typeof body?.password === 'string' ? body.password : '';
     const firstNameInput = typeof body?.firstName === 'string' ? body.firstName.trim().slice(0, 50) : '';

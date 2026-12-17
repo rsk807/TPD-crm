@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo } from "react";
-import { 
-  Plus, 
+import {
+  Plus,
   Layers,
   Edit2,
   Trash2,
@@ -8,14 +8,10 @@ import {
   Columns,
   RefreshCw,
   MoreHorizontal,
-  Eye,
   CheckCircle,
   XCircle,
   Hash,
-  Package,
-  Calendar,
-  ChevronRight,
-  Info
+  Calendar
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { usePermission } from "@/lib/AuthContext";

@@ -46,7 +46,7 @@ function Button({
   variant = "default",
   size = "default",
   asChild = false,
-  nativeButton, // Destructure to prevent passing to DOM
+  nativeButton: _nativeButton, // Destructure to prevent passing to DOM
   children,
   ...props
 }: ButtonPrimitive.Props & VariantProps<typeof buttonVariants> & { asChild?: boolean; nativeButton?: boolean }) {

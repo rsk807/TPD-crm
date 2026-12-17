@@ -1,7 +1,21 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { Bell, KeyRound, Check, X, CheckCheck, Eye, EyeOff, Volume2, VolumeX, Clock, AlertTriangle, CalendarClock, PhoneCall, Sparkles, ExternalLink } from "lucide-react";
+import {
+  Bell,
+  KeyRound,
+  Check,
+  X,
+  CheckCheck,
+  Eye,
+  EyeOff,
+  Volume2,
+  VolumeX,
+  Clock,
+  AlertTriangle,
+  PhoneCall,
+  ExternalLink
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -174,7 +188,7 @@ export function NotificationDropdown() {
       } else {
         toast.error(res.message || res.error || "Failed to approve password reset");
       }
-    } catch (err) {
+    } catch {
       toast.error("Error approving password reset request");
     } finally {
       setIsSubmitting(false);
@@ -200,7 +214,7 @@ export function NotificationDropdown() {
       } else {
         toast.error(res.message || "Failed to reject request");
       }
-    } catch (err) {
+    } catch {
       toast.error("Error rejecting password reset request");
     }
   };
@@ -257,7 +271,7 @@ export function NotificationDropdown() {
       toast.success("Notifications marked as read");
       window.dispatchEvent(new CustomEvent("notifications-changed"));
       fetchData();
-    } catch (e) {
+    } catch {
       toast.error("Failed to mark notifications as read");
     }
   };

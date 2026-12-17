@@ -1,12 +1,11 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { 
-  ArrowLeft, 
-  Save, 
+import {
+  ArrowLeft,
+  Save,
   Ticket as TicketIcon,
   MessageSquare,
   Building2,
-  Paperclip,
   Loader2,
   Tag,
   ShieldAlert,
@@ -153,7 +152,7 @@ export default function TicketEditPage() {
       } else {
         toast.error(response.message || "Failed to update ticket");
       }
-    } catch (error) {
+    } catch {
       toast.error("Failed to update ticket");
     } finally {
       setLoading(false);

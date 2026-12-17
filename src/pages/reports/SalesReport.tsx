@@ -1,38 +1,25 @@
-import React, { useState, useEffect, useMemo, useCallback } from "react";
-import { 
-  BarChart3, 
-  Calendar, 
-  Download, 
-  Filter, 
-  TrendingUp, 
-  Target, 
-  Users, 
-  Clock, 
-  FileText, 
-  RefreshCcw, 
-  X, 
-  Search, 
-  ShoppingCart, 
-  CheckCircle2, 
-  AlertCircle, 
-  DollarSign 
+import React, { useState, useEffect, useCallback } from "react";
+import {
+  BarChart3,
+  Calendar,
+  Download,
+  Clock,
+  RefreshCcw,
+  X,
+  CheckCircle2,
+  DollarSign
 } from "lucide-react";
-import { 
-  LineChart, 
-  Line, 
-  AreaChart, 
-  Area, 
-  XAxis, 
-  YAxis, 
-  CartesianGrid, 
-  Tooltip, 
-  ResponsiveContainer, 
-  BarChart, 
-  Bar, 
-  Cell, 
-  PieChart, 
-  Pie, 
-  Legend 
+import {
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  ResponsiveContainer,
+  BarChart,
+  Bar,
+  Cell,
+  PieChart,
+  Pie
 } from "recharts";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -78,7 +65,7 @@ export default function SalesReport() {
       if (res.success && res.data) {
         setReportData(res.data);
       }
-    } catch (error) {
+    } catch {
       toast.error("Failed to load sales report from database");
     } finally {
       setLoading(false);

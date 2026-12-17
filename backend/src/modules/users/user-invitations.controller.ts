@@ -110,10 +110,11 @@ export class UserInvitationsController extends BaseController {
   });
 
   delete = this.handleRequest(async (req: Request) => {
-    const existing = await prisma.userInvitation.findUnique({ where: { id: req.params.id } });
+    const id = this.getParam(req, 'id');
+    const existing = await prisma.userInvitation.findUnique({ where: { id } });
     if (!existing) throw { status: 404, message: 'Invitation not found' };
-    await prisma.userInvitation.delete({ where: { id: req.params.id } });
+    await prisma.userInvitation.delete({ where: { id } });
     await auditLog((req as AuthRequest).user?.id || null, 'INVITATION_REVOKED', 'user', `Revoked invitation for ${existing.email}`, req.ip);
-    return { deleted: true, id: req.params.id };
+    return { deleted: true, id };
   });
 }

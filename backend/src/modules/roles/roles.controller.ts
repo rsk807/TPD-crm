@@ -1,7 +1,6 @@
-import { Request, Response } from 'express';
+import { Request } from 'express';
 import { BaseController } from '../../controllers/base.controller.js';
 import { RoleService } from './roles.service.js';
-import { sendResponse, HttpStatus } from '../../utils/response.js';
 
 export class RoleController extends BaseController {
   private roleService = new RoleService();
@@ -11,7 +10,7 @@ export class RoleController extends BaseController {
   });
 
   getById = this.handleRequest(async (req: Request) => {
-    return await this.roleService.getById(req.params.id);
+    return await this.roleService.getById(this.getParam(req, 'id'));
   });
 
   create = this.handleRequest(async (req: Request) => {
@@ -19,15 +18,15 @@ export class RoleController extends BaseController {
   });
 
   update = this.handleRequest(async (req: Request) => {
-    return await this.roleService.update(req.params.id, req.body);
+    return await this.roleService.update(this.getParam(req, 'id'), req.body);
   });
 
   delete = this.handleRequest(async (req: Request) => {
-    return await this.roleService.delete(req.params.id);
+    return await this.roleService.delete(this.getParam(req, 'id'));
   });
 
   updatePermissions = this.handleRequest(async (req: Request) => {
     const { permissionIds } = req.body;
-    return await this.roleService.updatePermissions(req.params.id, permissionIds);
+    return await this.roleService.updatePermissions(this.getParam(req, 'id'), permissionIds);
   });
 }

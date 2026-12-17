@@ -2,21 +2,20 @@ import * as React from "react"
 import { Accordion as AccordionPrimitive } from "@base-ui/react/accordion"
 
 import { cn } from "@/lib/utils"
-import { ChevronDownIcon, ChevronUpIcon } from "lucide-react"
+import { ChevronDownIcon } from "lucide-react"
 
-function Accordion({ className, children, ...props }: AccordionPrimitive.Root.Props) {
-  const { collapsible, ...rest } = props as any
+function Accordion({ className, children, ...props }: AccordionPrimitive.Root.Props & { collapsible?: boolean; type?: string; value?: string[]; onValueChange?: (v: string[]) => void }) {
+  const { collapsible: _collapsible, ...rest } = props
   return (
     <AccordionPrimitive.Root
       data-slot="accordion"
-      collapsible={collapsible}
       {...rest}
       render={(renderProps) => {
-        const { collapsible: _c, ...htmlProps } = renderProps as any
+        const htmlProps = renderProps as React.HTMLAttributes<HTMLDivElement> & Record<string, unknown>
         return (
           <div 
             {...htmlProps} 
-            data-collapsible={_c} 
+            data-collapsible={_collapsible} 
             className={cn("flex w-full flex-col", className)}
           >
             {children}
@@ -42,8 +41,8 @@ function AccordionTrigger({
   children,
   hideChevron,
   ...props
-}: AccordionPrimitive.Trigger.Props & { hideChevron?: boolean }) {
-  const { asChild, ...rest } = props as any
+}: AccordionPrimitive.Trigger.Props & { hideChevron?: boolean; asChild?: boolean }) {
+  const { asChild, ...rest } = props
   return (
     <AccordionPrimitive.Header className="flex">
       <AccordionPrimitive.Trigger

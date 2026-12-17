@@ -2,11 +2,8 @@ import React from "react";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "motion/react";
 import { 
-  ChevronDown, 
   ChevronRight, 
   LogOut, 
-  Menu, 
-  Search, 
   PanelLeftClose, 
   PanelLeftOpen 
 } from "lucide-react";
@@ -29,7 +26,6 @@ import {
   AccordionTrigger 
 } from "@/components/ui/accordion";
 import { Button } from "@/components/ui/button";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { 
   Tooltip, 
@@ -49,7 +45,7 @@ export function Sidebar() {
   const { t } = useTranslation();
   const { user, isAdmin, canAccess, logout } = useAuth();
 
-  const hasMenuPermission = React.useCallback((item: any) => {
+  const hasMenuPermission = React.useCallback((item: { requiredPermission?: string; requiredPermissions?: string[] }) => {
     if (!user) return false;
     if (isAdmin) return true;
 
@@ -89,22 +85,36 @@ export function Sidebar() {
   }, [user, isAdmin, hasMenuPermission]);
 
   // Find which section should be open initially based on current path
-  const initialSection = React.useMemo(() => {
-    const saved = localStorage.getItem("sidebar_expanded_section");
-    if (saved) return JSON.parse(saved);
-    
+  const [expandedSections, setExpandedSections] = React.useState<string[]>(() => {
+    try {
+      const saved = localStorage.getItem("sidebar_expanded_section");
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch {
+      // ignore invalid storage
+    }
+
     return [SIDEBAR_MENU.find(section => 
       section.items?.some(item => 
         location.pathname.startsWith(item.path) || 
         item.subItems?.some(itemSub => location.pathname === itemSub.path)
       )
     )?.title || ""];
-  }, []);
+  });
 
-  const initialSubmenus = React.useMemo(() => {
-    const saved = localStorage.getItem("sidebar_expanded_submenus");
-    if (saved) return JSON.parse(saved);
-    
+  const [expandedSubmenus, setExpandedSubmenus] = React.useState<string[]>(() => {
+    try {
+      const saved = localStorage.getItem("sidebar_expanded_submenus");
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch {
+      // ignore invalid storage
+    }
+
     const subs: string[] = [];
     SIDEBAR_MENU.forEach(section => {
       section.items?.forEach(item => {
@@ -114,10 +124,7 @@ export function Sidebar() {
       });
     });
     return subs;
-  }, []);
-
-  const [expandedSections, setExpandedSections] = React.useState<string[]>(initialSection);
-  const [expandedSubmenus, setExpandedSubmenus] = React.useState<string[]>(initialSubmenus);
+  });
 
   // Persist state changes
   React.useEffect(() => {
@@ -321,9 +328,8 @@ export function Sidebar() {
                 );
               }
 
-              const AccordionAny = Accordion as any;
               return (
-                <AccordionAny
+                <Accordion
                   key={idx}
                   type="multiple"
                   value={expandedSections}
@@ -471,7 +477,7 @@ export function Sidebar() {
                       </AccordionContent>
                     )}
                   </AccordionItem>
-                </AccordionAny>
+                </Accordion>
               );
             })}
           </TooltipProvider>

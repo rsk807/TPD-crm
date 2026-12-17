@@ -1,23 +1,21 @@
 import React, { useState, useEffect, useCallback } from "react";
-import { 
+import {
   LayoutDashboard,
-  Users, 
-  Target, 
+  Users,
+  Target,
   Building2,
   Contact,
   TrendingUp,
   CheckSquare,
   Calendar,
-  CreditCard, 
-  BarChart2, 
-  Package, 
-  ShoppingBag, 
-  Headphones, 
+  CreditCard,
+  BarChart2,
+  Package,
+  ShoppingBag,
+  Headphones,
   Bell,
   Settings,
   Layers,
-  CheckCircle2,
-  XCircle,
   Loader2,
   RefreshCcw,
   ShieldAlert,
@@ -106,7 +104,7 @@ export default function ModuleManagerPage() {
       } else {
         toast.error(response.message || "Failed to toggle module");
       }
-    } catch (err: any) {
+    } catch {
       toast.error("Failed to toggle module");
     }
   };

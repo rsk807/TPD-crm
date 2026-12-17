@@ -112,17 +112,18 @@ export class LeadsController extends BaseController {
   });
 
   getById = this.handleRequest(async (req: Request) => {
+    const id = this.getParam(req, 'id');
     const ownershipFilter = await getOwnershipFilter(req, 'leads');
     const activeUser = (req as any).user;
 
-    const exists = await prisma.lead.findUnique({ where: { id: req.params.id }, select: { id: true } });
+    const exists = await prisma.lead.findUnique({ where: { id }, select: { id: true } });
     if (!exists) throw { status: 404, message: 'Lead not found' };
 
     const scopedWhere = isUnrestrictedScope(ownershipFilter)
-      ? { id: req.params.id }
+      ? { id }
       : {
           AND: [
-            { id: req.params.id },
+            { id },
             {
               OR: [
                 ownershipFilter,
@@ -255,8 +256,9 @@ export class LeadsController extends BaseController {
   });
 
   update = this.handleRequest(async (req: Request) => {
+    const id = this.getParam(req, 'id');
     const ownershipFilter = await getOwnershipFilter(req, 'leads');
-    const existing = await findScopedOrThrow<any>(prisma.lead, req.params.id, ownershipFilter, 'Lead');
+    const existing = await findScopedOrThrow<any>(prisma.lead, id, ownershipFilter, 'Lead');
 
     const activeUser = (req as any).user;
     const {
@@ -296,7 +298,7 @@ export class LeadsController extends BaseController {
     }
 
     const updated = await prisma.lead.update({
-      where: { id: req.params.id },
+      where: { id },
       data: {
         title,
         companyName,
@@ -385,23 +387,25 @@ export class LeadsController extends BaseController {
   });
 
   delete = this.handleRequest(async (req: Request) => {
+    const id = this.getParam(req, 'id');
     const ownershipFilter = await getOwnershipFilter(req, 'leads');
-    await findScopedOrThrow(prisma.lead, req.params.id, ownershipFilter, 'Lead');
+    await findScopedOrThrow(prisma.lead, id, ownershipFilter, 'Lead');
 
     return await prisma.lead.delete({
-      where: { id: req.params.id }
+      where: { id }
     });
   });
 
   updateStage = this.handleRequest(async (req: Request) => {
+    const id = this.getParam(req, 'id');
     const ownershipFilter = await getOwnershipFilter(req, 'leads');
-    await findScopedOrThrow(prisma.lead, req.params.id, ownershipFilter, 'Lead');
+    await findScopedOrThrow(prisma.lead, id, ownershipFilter, 'Lead');
 
     const { pipelineStage, sortOrder } = req.body;
     const normalizedStage = normalizeLeadStage(pipelineStage);
     if (!this.stages.includes(normalizedStage)) throw { status: 400, message: `Invalid lead stage: ${pipelineStage}` };
     return await prisma.lead.update({
-      where: { id: req.params.id },
+      where: { id },
       data: {
         pipelineStage: normalizedStage,
         sortOrder: sortOrder !== undefined ? Number(sortOrder) : undefined
@@ -410,9 +414,10 @@ export class LeadsController extends BaseController {
   });
 
   convert = this.handleRequest(async (req: Request) => {
+    const id = this.getParam(req, 'id');
     const actorId = (req as any).user?.id;
     const ownershipFilter = await getOwnershipFilter(req, 'leads');
-    const lead = await findScopedOrThrow<any>(prisma.lead, req.params.id, ownershipFilter, 'Lead');
+    const lead = await findScopedOrThrow<any>(prisma.lead, id, ownershipFilter, 'Lead');
     if (lead.customerId) throw { status: 409, message: 'Lead is already converted' };
 
     return prisma.$transaction(async tx => {
@@ -805,7 +810,7 @@ export class LeadsController extends BaseController {
       const chunk = toCreate.slice(c, c + CHUNK_SIZE);
       await prisma.$transaction(async (tx) => {
         for (const item of chunk) {
-          const { originalIndex, ...leadData } = item;
+          const { originalIndex: _originalIndex, ...leadData } = item;
           const created = await tx.lead.create({
             data: leadData,
             include: { assignedUser: { select: SAFE_USER_SELECT }, activities: true }
@@ -836,7 +841,7 @@ export class LeadsController extends BaseController {
       const chunk = toUpdate.slice(c, c + CHUNK_SIZE);
       await prisma.$transaction(async (tx) => {
         for (const u of chunk) {
-          const { originalIndex, ...leadData } = u.data;
+          const { originalIndex: _originalIndex, ...leadData } = u.data;
           const updated = await tx.lead.update({
             where: { id: u.existingId },
             data: leadData,

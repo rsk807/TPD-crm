@@ -3,7 +3,7 @@ import { BaseController } from '../../controllers/base.controller.js';
 import prisma from '../../prisma/index.js';
 
 export class LocationsController extends BaseController {
-  getAll = this.handleRequest(async (req: Request) => {
+  getAll = this.handleRequest(async () => {
     return await prisma.location.findMany({
       include: {
         _count: {
@@ -15,23 +15,28 @@ export class LocationsController extends BaseController {
   });
 
   create = this.handleRequest(async (req: Request) => {
-    const { id, status, isActive, ...data } = req.body;
+    const { name, address, status, isActive } = req.body || {};
+    if (typeof name !== 'string' || !name.trim()) {
+      throw { status: 400, message: 'Location name is required' };
+    }
     const active = typeof isActive === 'boolean' ? isActive : (status ? status === 'Active' : true);
     return await prisma.location.create({
       data: {
-        ...data,
+        name: name.trim(),
+        address: typeof address === 'string' ? address.trim() : null,
         isActive: active
       }
     });
   });
 
   update = this.handleRequest(async (req: Request) => {
-    const { id, status, isActive, ...data } = req.body;
+    const { name, address, status, isActive } = req.body || {};
     const active = typeof isActive === 'boolean' ? isActive : (status ? status === 'Active' : true);
     return await prisma.location.update({
-      where: { id: req.params.id },
+      where: { id: this.getParam(req, 'id') },
       data: {
-        ...data,
+        ...(typeof name === 'string' ? { name: name.trim() } : {}),
+        ...(address !== undefined ? { address } : {}),
         isActive: active
       }
     });
@@ -39,7 +44,7 @@ export class LocationsController extends BaseController {
 
   delete = this.handleRequest(async (req: Request) => {
     return await prisma.location.delete({
-      where: { id: req.params.id }
+      where: { id: this.getParam(req, 'id') }
     });
   });
 }
