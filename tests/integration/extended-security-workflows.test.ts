@@ -540,4 +540,282 @@ describe('TPD_CRM integration: Extended Security, Auth & Sales/Expense Workflows
     const auditDenied = await apiCall('GET', '/api/system/audit-logs', basicToken);
     expect(auditDenied.status).toBe(403);
   });
+
+  test('Blocks cross-customer IDOR reassignment and recalculates totals server-side on Quotation, Order, and Invoice updates', async () => {
+    const { PERMISSIONS } = await import('../../backend/src/permissions/index.js');
+    const permByName = new Map(
+      (await prisma.permission.findMany()).map((p) => [p.name, p.id])
+    );
+    const scopedPerms = [
+      'quotation.view',
+      'quotation.create',
+      'quotation.manage',
+      'order.view',
+      'order.create',
+      'order.manage',
+      'invoice.view',
+      'invoice.create',
+      'invoice.manage',
+    ];
+    const scopedRole = await prisma.role.create({
+      data: {
+        name: `Scoped Sales ${crypto.randomUUID().slice(0, 6)}`,
+        description: 'Customer-scoped rep without global sales view',
+        permissions: {
+          create: scopedPerms
+            .filter((name) => PERMISSIONS.some((p) => p.name === name) && permByName.has(name))
+            .map((name) => ({ permissionId: permByName.get(name)! })),
+        },
+      },
+    });
+
+    const pwHash = await bcrypt.hash('TestPass123!', 10);
+    const scopedA = await prisma.user.create({
+      data: {
+        email: `scoped-a-${crypto.randomUUID().slice(0, 6)}@ext.local`,
+        password: pwHash,
+        firstName: 'ScopedA',
+        lastName: 'Rep',
+        status: 'Active',
+        isActive: true,
+        loginAccess: true,
+        roles: { connect: [{ id: scopedRole.id }] },
+      },
+    });
+    const scopedB = await prisma.user.create({
+      data: {
+        email: `scoped-b-${crypto.randomUUID().slice(0, 6)}@ext.local`,
+        password: pwHash,
+        firstName: 'ScopedB',
+        lastName: 'Rep',
+        status: 'Active',
+        isActive: true,
+        loginAccess: true,
+        roles: { connect: [{ id: scopedRole.id }] },
+      },
+    });
+
+    const custA = await prisma.customer.create({
+      data: { name: 'Scoped Customer A', assignedUserId: scopedA.id },
+    });
+    const custB = await prisma.customer.create({
+      data: { name: 'Scoped Customer B', assignedUserId: scopedB.id },
+    });
+
+    const scopedAToken = await loginAs(scopedA.email, 'TestPass123!');
+
+    const qRes = await apiCall<{ id: string }>('POST', '/api/quotations', scopedAToken, {
+      customerId: custA.id,
+      customerName: custA.name,
+      title: 'Scoped Quote',
+      items: [{ description: 'Item A', quantity: 1, unitPrice: 100, taxPercent: 0 }],
+    });
+    expect([200, 201]).toContain(qRes.status);
+    const qId = qRes.body.data!.id;
+
+    const oRes = await apiCall<{ id: string }>('POST', '/api/orders', scopedAToken, {
+      customerId: custA.id,
+      customerName: custA.name,
+      title: 'Scoped Order',
+      items: [{ description: 'Item A', quantity: 1, unitPrice: 100, taxPercent: 0 }],
+    });
+    expect([200, 201]).toContain(oRes.status);
+    const oId = oRes.body.data!.id;
+
+    const iRes = await apiCall<{ id: string }>('POST', '/api/invoices', scopedAToken, {
+      customerId: custA.id,
+      customerName: custA.name,
+      items: [{ description: 'Item A', quantity: 1, unitPrice: 100, taxPercent: 0 }],
+    });
+    expect([200, 201]).toContain(iRes.status);
+    const iId = iRes.body.data!.id;
+
+    // Cross-customer IDOR reassignment on update MUST return 403
+    const qIdor = await apiCall('PUT', `/api/quotations/${qId}`, scopedAToken, { customerId: custB.id });
+    const oIdor = await apiCall('PUT', `/api/orders/${oId}`, scopedAToken, { customerId: custB.id });
+    const iIdor = await apiCall('PUT', `/api/invoices/${iId}`, scopedAToken, { customerId: custB.id });
+    expect(qIdor.status).toBe(403);
+    expect(oIdor.status).toBe(403);
+    expect(iIdor.status).toBe(403);
+
+    // Server-side recalculation MUST override spoofed totalAmount when line items are updated
+    const updatedItems = [{ description: 'Upgraded License', quantity: 3, unitPrice: 50, taxPercent: 10 }];
+    const qUpd = await apiCall('PUT', `/api/quotations/${qId}`, scopedAToken, { items: updatedItems, totalAmount: 1 });
+    const oUpd = await apiCall('PUT', `/api/orders/${oId}`, scopedAToken, { items: updatedItems, totalAmount: 1 });
+    const iUpd = await apiCall('PUT', `/api/invoices/${iId}`, scopedAToken, { items: updatedItems, totalAmount: 1 });
+    expect(qUpd.status).toBe(200);
+    expect(oUpd.status).toBe(200);
+    expect(iUpd.status).toBe(200);
+
+    const [qDb, oDb, iDb] = await Promise.all([
+      prisma.quotation.findUnique({ where: { id: qId } }),
+      prisma.order.findUnique({ where: { id: oId } }),
+      prisma.invoice.findUnique({ where: { id: iId } }),
+    ]);
+    expect(qDb?.customerId).toBe(custA.id);
+    expect(oDb?.customerId).toBe(custA.id);
+    expect(iDb?.customerId).toBe(custA.id);
+    expect(qDb?.totalAmount.toFixed(2)).toBe('165.00');
+    expect(oDb?.totalAmount.toFixed(2)).toBe('165.00');
+    expect(iDb?.totalAmount.toFixed(2)).toBe('165.00');
+    expect(iDb?.balance.toFixed(2)).toBe('165.00');
+
+    // Invalid dates return 400 rather than 500
+    const badDate = await apiCall('POST', '/api/invoices', scopedAToken, {
+      customerId: custA.id,
+      issueDate: 'not-a-real-date',
+      items: updatedItems,
+    });
+    expect(badDate.status).toBe(400);
+  });
+
+  test('Prevents PO duplicate-item receiving bypass, fractional inventory receipts, Partially Received item replacement, and Cancelled PO billing', async () => {
+    const vendor = await prisma.vendor.create({
+      data: { name: `PO Guard Vendor ${crypto.randomUUID().slice(0, 6)}` },
+    });
+    const product = await prisma.inventory.create({
+      data: {
+        sku: `SKU-EXT-${crypto.randomUUID().slice(0, 6)}`,
+        name: 'Tracked Hardware Unit',
+        currentStock: 10,
+        minimumStock: 2,
+        reorderLevel: 5,
+        costPrice: '20.00',
+        sellingPrice: '40.00',
+      },
+    });
+
+    const poCreate = await apiCall<{ id: string; items: Array<{ id: string }> }>(
+      'POST',
+      '/api/purchase/orders',
+      superToken,
+      {
+        vendorId: vendor.id,
+        vendorName: vendor.name,
+        items: [{ productId: product.id, productName: product.name, quantity: 5, unitPrice: 20 }],
+      }
+    );
+    expect([200, 201]).toContain(poCreate.status);
+    const poId = poCreate.body.data!.id;
+    const poItemId = poCreate.body.data!.items[0].id;
+
+    // Duplicate PO item rows in same receive payload cannot bypass ordered quantity (3 + 3 > 5)
+    const dupBypass = await apiCall('POST', `/api/purchase/orders/${poId}/receive`, superToken, {
+      items: [
+        { purchaseOrderItemId: poItemId, quantity: 3 },
+        { purchaseOrderItemId: poItemId, quantity: 3 },
+      ],
+    });
+    expect(dupBypass.status).toBe(400);
+
+    // Fractional receipt quantity for integer-tracked inventory rejects cleanly with 400
+    const fractionalRes = await apiCall('POST', `/api/purchase/orders/${poId}/receive`, superToken, {
+      items: [{ purchaseOrderItemId: poItemId, quantity: 1.5 }],
+    });
+    expect(fractionalRes.status).toBe(400);
+
+    const stockBefore = await prisma.inventory.findUnique({ where: { id: product.id } });
+    expect(stockBefore?.currentStock).toBe(10);
+
+    // Valid partial receipt (2 units -> stock becomes 12)
+    const partialRes = await apiCall('POST', `/api/purchase/orders/${poId}/receive`, superToken, {
+      items: [{ purchaseOrderItemId: poItemId, quantity: 2 }],
+    });
+    expect([200, 201]).toContain(partialRes.status);
+
+    const stockAfter = await prisma.inventory.findUnique({ where: { id: product.id } });
+    expect(stockAfter?.currentStock).toBe(12);
+
+    // Cannot replace line items once receipts exist
+    const replaceBlocked = await apiCall('PUT', `/api/purchase/orders/${poId}`, superToken, {
+      items: [{ productId: product.id, productName: product.name, quantity: 10, unitPrice: 20 }],
+    });
+    expect(replaceBlocked.status).toBe(400);
+
+    // Updating header discount without re-sending items recalculates totals accurately
+    const headerUpd = await apiCall('PUT', `/api/purchase/orders/${poId}`, superToken, {
+      discountType: 'Fixed',
+      discountValue: 10,
+    });
+    expect(headerUpd.status).toBe(200);
+    const poAfterDisc = await prisma.purchaseOrder.findUnique({ where: { id: poId } });
+    expect(poAfterDisc?.totalAmount.toFixed(2)).toBe('90.00');
+
+    // Cancelled PO cannot be edited or converted into a bill
+    const cancelledPo = await apiCall<{ id: string }>('POST', '/api/purchase/orders', superToken, {
+      vendorId: vendor.id,
+      vendorName: vendor.name,
+      status: 'Cancelled',
+      items: [{ productName: 'Cancelled Item', quantity: 1, unitPrice: 50 }],
+    });
+    expect([200, 201]).toContain(cancelledPo.status);
+    const cancelledId = cancelledPo.body.data!.id;
+
+    const editCancelled = await apiCall('PUT', `/api/purchase/orders/${cancelledId}`, superToken, { notes: 'Should fail' });
+    const billCancelled = await apiCall('POST', `/api/purchase/orders/${cancelledId}/create-bill`, superToken, {});
+    expect(editCancelled.status).toBe(400);
+    expect(billCancelled.status).toBe(400);
+  });
+
+  test('Validates payment statuses, query filter bounds, concurrent bill ledger integrity, and bill void races', async () => {
+    const cust = await prisma.customer.create({ data: { name: 'Payment Guard Client' } });
+    const inv = await apiCall<{ id: string }>('POST', '/api/invoices', superToken, {
+      customerId: cust.id,
+      customerName: cust.name,
+      items: [{ description: 'Service', quantity: 1, unitPrice: 100 }],
+    });
+    expect([200, 201]).toContain(inv.status);
+
+    // Creating a pre-refunded payment is forbidden
+    const forgedRefund = await apiCall('POST', '/api/payments', superToken, {
+      invoiceId: inv.body.data!.id,
+      amount: 50,
+      status: 'Refunded',
+    });
+    expect(forgedRefund.status).toBe(400);
+
+    // Invalid query filters return 400 cleanly instead of 500
+    const badMinAmt = await apiCall('GET', '/api/payments?minAmount=abc', superToken);
+    const badLedgerDate = await apiCall('GET', '/api/ledger?startDate=not-a-date', superToken);
+    const badLedgerType = await apiCall('GET', '/api/ledger?type=bogus', superToken);
+    expect(badMinAmt.status).toBe(400);
+    expect(badLedgerDate.status).toBe(400);
+    expect(badLedgerType.status).toBe(400);
+
+    // Concurrent VendorBill creation serializes cleanly with exact running ledger balance
+    const vendor = await prisma.vendor.create({
+      data: { name: `Concurrent Ledger Vendor ${crypto.randomUUID().slice(0, 6)}` },
+    });
+    const billPayload = {
+      vendorId: vendor.id,
+      vendorName: vendor.name,
+      items: [{ productName: 'Cloud Infra', quantity: 1, unitPrice: 125.5 }],
+    };
+
+    const [b1, b2] = await Promise.all([
+      apiCall<{ id: string }>('POST', '/api/purchase/bills', superToken, billPayload),
+      apiCall<{ id: string }>('POST', '/api/purchase/bills', superToken, billPayload),
+    ]);
+    for (const res of [b1, b2]) {
+      expect([200, 201, 409]).toContain(res.status);
+    }
+
+    const ledgerEntries = await prisma.ledgerEntry.findMany({
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    });
+    expect(ledgerEntries.length).toBeGreaterThan(0);
+    const latestEntry = ledgerEntries[ledgerEntries.length - 1];
+    const netSum = ledgerEntries.reduce(
+      (sum, entry) => sum + Number(entry.credit) - Number(entry.debit),
+      0
+    );
+    expect(Math.abs(Number(latestEntry.balance) - netSum)).toBeLessThan(0.01);
+
+    // Voiding a clean bill succeeds once and rejects duplicate void with 400
+    const billId = (b1.body.data?.id || b2.body.data?.id)!;
+    const voidOnce = await apiCall('POST', `/api/purchase/bills/${billId}/void`, superToken, {});
+    const voidTwice = await apiCall('POST', `/api/purchase/bills/${billId}/void`, superToken, {});
+    expect(voidOnce.status).toBe(200);
+    expect(voidTwice.status).toBe(400);
+  });
 });
