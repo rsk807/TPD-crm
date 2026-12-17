@@ -2,7 +2,6 @@ import dotenv from "dotenv";
 dotenv.config();
 
 import express from "express";
-import { createServer as createViteServer } from "vite";
 import path from "path";
 import { fileURLToPath } from "url";
 import cors from "cors";
@@ -99,8 +98,8 @@ async function startServer() {
     if (dbConn.url && dbConn.url !== process.env.DATABASE_URL) {
       await reconfigurePrisma(dbConn.url);
     }
-  } catch (err: any) {
-    console.error("❌ Fatal Database Connection Error:", err.message || err);
+  } catch (err: unknown) {
+    console.error("❌ Fatal Database Connection Error:", err instanceof Error ? err.message : err);
     throw err;
   }
 
@@ -110,11 +109,11 @@ async function startServer() {
   // Administrator bootstrap verification (fatal on error in production)
   try {
     await bootstrapAdminUser();
-  } catch (bootErr: any) {
+  } catch (bootErr: unknown) {
     if (isProd) {
       throw bootErr;
     }
-    console.warn("⚠️ Warning during admin bootstrap:", bootErr.message || bootErr);
+    console.warn("⚠️ Warning during admin bootstrap:", bootErr instanceof Error ? bootErr.message : bootErr);
   }
 
   // 1. Email Reminders Background Loop (every 60 seconds)
@@ -153,7 +152,7 @@ async function startServer() {
   app.use("/api", apiRoutes);
 
   // Specific 404 for API routes to prevent HTML fallback
-  app.use("/api/*", (req, res) => {
+  app.use("/api", (req, res) => {
     res.status(404).json({
       success: false,
       message: `API route not found: ${req.originalUrl}`,
@@ -161,8 +160,9 @@ async function startServer() {
     });
   });
 
-  // Vite middleware for development
+  // Vite middleware for development (dynamically imported so production runtime avoids loading dev tooling)
   if (!isProd) {
+    const { createServer: createViteServer } = await import("vite");
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: "spa",
@@ -171,7 +171,7 @@ async function startServer() {
   } else {
     const distPath = path.join(process.cwd(), 'dist');
     app.use(express.static(distPath));
-    app.get('*', (req, res) => {
+    app.get('/{*splat}', (req, res) => {
       res.sendFile(path.join(distPath, 'index.html'));
     });
   }
